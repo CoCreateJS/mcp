@@ -1,3 +1,4 @@
+import { documentSelector, serverQuery } from '@cocreate/utils';
 const object = (properties, required = []) => ({
     type: 'object', properties, required, additionalProperties: false
 });
@@ -25,7 +26,7 @@ async function authorize(server, context, payload) {
 
 async function sendCrud(server, context, payload) {
     const authorized = await authorize(server, context, payload);
-    return server.crud.send(authorized);
+    return server.db.execute(authorized);
 }
 
 function isPlatform(server, context) {
@@ -75,8 +76,8 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
             return input;
         },
         async (request, context) => {
-            if (typeof server.workflow?.run !== 'function') throw new Error('The CoCreate workflow service is not initialized.');
-            return server.workflow.run(trusted(context, request));
+            if (typeof server.workflow?.execute !== 'function') throw new Error('The CoCreate workflow service is not initialized.');
+            return server.workflow.execute(trusted(context, request));
         }
     ));
 
@@ -86,7 +87,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
         object({ name: string }, ['name']),
         input => ({ method: 'object.read', array: 'ai-instructions', filter: { query: { name: input.name, enabled: true }, limit: 1 } }),
         async (request, context) => {
-            const result = await server.crud.send(request);
+            const result = await server.db.execute(request);
             const instruction = result?.object?.[0];
             if (!instruction) return { error: `No AI instructions found with name "${request.filter.query.name}".` };
             const sources = [];
@@ -123,15 +124,15 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
             method: 'object.read', array: input.array,
             ...(input.storage !== undefined && { storage: input.storage }),
             ...(input.database !== undefined && { database: input.database }),
-            filter: { query: { _id: input.object }, ...(input.key ? { key: { [input.key]: 1, _id: 1 } } : {}), limit: 1 }
+            filter: { query: documentSelector(input.object), ...(input.key ? { key: { [input.key]: 1, uuid: 1 } } : {}), limit: 1 }
         }),
         async request => {
-            const result = await server.crud.send(request);
+            const result = await server.db.execute(request);
             const record = result?.object?.[0];
             if (!record) return { error: 'The referenced CoCreate object was not found.' };
             return request.filter.key && Object.keys(request.filter.key).length > 1
-                ? { array: request.array, object: record._id, key: Object.keys(request.filter.key).find(key => key !== '_id'), value: getPath(record, Object.keys(request.filter.key).find(key => key !== '_id')) }
-                : { array: request.array, object: record._id, details: record };
+                ? { array: request.array, object: record.uuid, key: Object.keys(request.filter.key).find(key => key !== 'uuid'), value: getPath(record, Object.keys(request.filter.key).find(key => key !== 'uuid')) }
+                : { array: request.array, object: record.uuid, details: record };
         }
     ));
 
@@ -189,9 +190,9 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
                 return action === 'getConfig' ? scaler.config : scaler[action](args.value);
     });
     serverTool('manage_server_cluster', 'cluster', 'Inspect server cluster state and members, or control a server or worker.', { serverId: string, host: string, status: string, limit: { type: 'integer' }, operation: string, worker: string, value: {}, organizations: {} }, ['self', 'get', 'list', 'control'], async (_service, action, args, context) => {
-                if (action === 'self') return { _id: server.id, host: server.host, ip: server.ip, isPrimary: server.isPrimary, isWorker: server.isWorker, workerId: server.workerId, totalWorkers: server.workers?.size, deployment: server.deployment };
+                if (action === 'self') return { uuid: server.documentUuid ?? server.id, server_id: server.id, host: server.host, ip: server.ip, isPrimary: server.isPrimary, isWorker: server.isWorker, workerId: server.workerId, totalWorkers: server.workers?.size, deployment: server.deployment };
                 if (action === 'list' || action === 'get') {
-                    const query = action === 'get' ? (args.serverId ? { _id: args.serverId } : { host: args.host }) : args.status ? { status: args.status } : {};
+                    const query = action === 'get' ? (args.serverId ? serverQuery(args.serverId) : { host: args.host }) : args.status ? { status: args.status } : {};
                     if (action === 'get' && !args.serverId && !args.host) throw new Error('serverId or host is required.');
                     const response = await sendCrud(server, context, { method: 'object.read', array: 'servers', filter: { query, limit: Math.min(Math.max(Number(args.limit) || (action === 'get' ? 1 : 50), 1), 100) } });
                     return action === 'get' ? response?.object?.[0] : response?.object ?? [];

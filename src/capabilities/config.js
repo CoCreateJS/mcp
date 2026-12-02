@@ -24,7 +24,7 @@ export async function resolveAIConfig(server, options = {}) {
     const databaseConfig = await config.query({
         type: 'ai',
         organization_id: server.organization_id
-    }, server.crud);
+    }, server.db);
     dotNotationToObject(databaseConfig, aiConfig);
     dotNotationToObject(options, aiConfig);
 

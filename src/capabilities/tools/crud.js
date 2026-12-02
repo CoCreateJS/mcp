@@ -12,14 +12,14 @@
  * always written after the model-provided payload so it cannot be overridden.
  *
  * @param {Object} options
- * @param {Object} options.crud - CoCreate CRUD service
+ * @param {Object} options.db - CoCreate CRUD service
  * @param {string} options.organization_id - Authenticated tenant organization
  * @param {string} [options.host] - Authenticated request host
- * @returns {Object} Copilot tool definition for crud
+ * @returns {Object} Copilot tool definition for db
  * @private
  * @environment server
  */
-export function createCrudTool({ crud, organization_id, host }) {
+export function createCrudTool({ db, organization_id, host }) {
   const appResolutions = new Map();
   const activeAppsByArray = new Map();
   const normalizeResourceName = (value) => String(value || '')
@@ -45,7 +45,7 @@ export function createCrudTool({ crud, organization_id, host }) {
     if (appResolutions.has(normalized)) return appResolutions.get(normalized);
 
     const exact = `^${escapeRegExp(array)}$`;
-    const response = await crud.send({
+    const response = await db.execute({
       method: 'object.read',
       array: 'apps',
       organization_id,
@@ -58,7 +58,7 @@ export function createCrudTool({ crud, organization_id, host }) {
           ]
         },
         key: {
-          _id: 1,
+          uuid: 1,
           name: 1,
           singularName: 1,
           array: 1,
@@ -110,7 +110,7 @@ export function createCrudTool({ crud, organization_id, host }) {
         if (app?.array) {
           request.array = app.array;
           payload.array = app.array;
-          payload.app_id = app._id;
+          payload.app_id = app.uuid;
           if (app.filter?.query && request.method === 'object.create') {
             const defaults = Object.fromEntries(
               Object.entries(app.filter.query).filter(([, value]) =>
@@ -241,7 +241,7 @@ export function createCrudTool({ crud, organization_id, host }) {
       }
       if (filter.query) filter.query = normalizeQueryOperators(filter.query);
 
-      const response = await crud.send({
+      const response = await db.execute({
         ...request,
         ...(Object.keys(filter).length && { filter }),
         organization_id,
@@ -260,16 +260,16 @@ export function createCrudTool({ crud, organization_id, host }) {
         responseItems.length === 1
       ) {
         let [app] = responseItems;
-        if (app?._id && (!Object.hasOwn(app, 'array') || !Object.hasOwn(app, 'filter'))) {
-          const appResponse = await crud.send({
+        if (app?.uuid && (!Object.hasOwn(app, 'array') || !Object.hasOwn(app, 'filter'))) {
+          const appResponse = await db.execute({
             method: 'object.read',
             array: 'apps',
             organization_id,
             host,
             filter: {
-              query: { _id: app._id },
+              query: { uuid: app.uuid },
               key: {
-                _id: 1,
+                uuid: 1,
                 name: 1,
                 singularName: 1,
                 array: 1,

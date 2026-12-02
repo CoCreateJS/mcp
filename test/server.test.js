@@ -17,13 +17,13 @@ function createServer({
         routes: new Map(),
         host: serverHost,
         organization_id: serverHost === expectedHost ? 'server-organization' : undefined,
-        crud: {
+        db: {
             async getOrganization({ host }) {
                 calls.organizationLookups.push(host);
                 assert.equal(host, expectedHost);
-                return { _id: 'tenant-organization' };
+                return { uuid: 'tenant-organization' };
             },
-            async send(payload) {
+            async execute(payload) {
                 calls.crud.push(payload);
                 if (payload.array === 'apps') return { object: [] };
                 if (payload.array === 'mcp-oauth') {

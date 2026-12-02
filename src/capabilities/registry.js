@@ -1,3 +1,4 @@
+import { documentSelector } from '@cocreate/utils';
 import { createApiTool } from './tools/api.js';
 import { createAutoscalerTool } from './tools/autoscaler.js';
 import { createCocTool } from './tools/coc.js';
@@ -79,14 +80,14 @@ function trusted(context, payload) {
 }
 
 function scopedServer(server, context) {
-    const crud = Object.create(server.crud);
-    crud.send = async payload => {
+    const db = Object.create(server.db);
+    db.execute = async payload => {
         const authorized = await server.authorize.request(trusted(context, payload), context.user_id);
-        return server.crud.send(authorized);
+        return server.db.execute(authorized);
     };
 
     const scoped = Object.create(server);
-    scoped.crud = crud;
+    scoped.db = db;
     if (typeof server.send === 'function') {
         scoped.send = async payload => {
             const authorized = await server.authorize.request(trusted(context, payload), context.user_id);
@@ -113,7 +114,7 @@ function makeTemplates(server, aiConfig, context, mcpPath) {
     };
     const fileTools = createFileTools({
         ...settings,
-        crud: scoped.crud,
+        db: scoped.db,
         defaultStorageTarget: aiConfig.defaultStorageTarget || 'virtual'
     });
     const routesTool = createRouteTool({ server: scoped });
@@ -168,10 +169,10 @@ function createInstructionTools(server) {
             authorize: async (input, context) => {
                 const query = { conversation_id: input.conversation_id };
                 if (input.query) query.content = { $regex: input.query.slice(0, 200).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-                return { method: 'object.read', array: 'ai-messages', filter: { query, key: { role: 1, content: 1 }, sort: [{ key: '_id', direction: -1 }], index: Math.max(Number(input.skip) || 0, 0), limit: Math.min(Math.max(Number(input.limit) || 12, 1), 20) }, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
+                return { method: 'object.read', array: 'ai-messages', filter: { query, key: { role: 1, content: 1 }, sort: [{ key: 'uuid', direction: -1 }], index: Math.max(Number(input.skip) || 0, 0), limit: Math.min(Math.max(Number(input.limit) || 12, 1), 20) }, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
             },
             handler: async request => {
-                const response = await server.crud.send(request);
+                const response = await server.db.execute(request);
                 return { messages: (response?.object ?? []).reverse().map(({ role, content }) => ({ role, content })), count: response?.filter?.count };
             }
         },
@@ -185,7 +186,7 @@ function createInstructionTools(server) {
                 organization_id: context.organization_id, host: context.host, apikey: context.apikey
             }),
             handler: async request => {
-                const response = await server.crud.send(request);
+                const response = await server.db.execute(request);
                 return { instructions: (response?.object ?? []).map(({ name, description, default: isDefault }) => ({ name, description, default: isDefault === true })) };
             }
         },
@@ -199,7 +200,7 @@ function createInstructionTools(server) {
                 organization_id: context.organization_id, host: context.host, apikey: context.apikey
             }),
             handler: async (request, context) => {
-                const response = await server.crud.send(request);
+                const response = await server.db.execute(request);
                 const instruction = response?.object?.[0];
                 if (!instruction) return { error: `No AI instructions found with name "${request.filter.query.name}".` };
                 const sources = [];
@@ -210,7 +211,7 @@ function createInstructionTools(server) {
                         method: 'object.read', array: 'files',
                         filter: { query: { $or: [{ pathname }, { path: pathname }] }, key: { name: 1, pathname: 1, path: 1, src: 1, content: 1, 'content-type': 1, updated: 1 }, limit: 1 }
                     }), context.user_id);
-                    const file = (await server.crud.send(fileRequest))?.object?.[0];
+                    const file = (await server.db.execute(fileRequest))?.object?.[0];
                     sources.push(file
                         ? { ...source, name: source.name ?? file.name, pathname: file.pathname ?? file.path ?? pathname, content: file.src ?? file.content ?? '', contentType: file['content-type'], updated: file.updated, found: true }
                         : { ...source, pathname, found: false });
@@ -229,8 +230,8 @@ function createCredentialDescriptionTool(server, aiConfig) {
         inputSchema: { type: 'object', properties: { api: { type: 'string' } }, required: ['api'], additionalProperties: false },
         authorize: async (input, context) => ({ method: 'object.read', array: 'apis', filter: { query: { name: input.api }, limit: 1 }, organization_id: context.organization_id, host: context.host, apikey: context.apikey }),
         handler: async (request) => {
-            const profile = (await server.crud.send(request))?.object?.[0];
-            if (!profile?._id) return { error: `No API configuration named "${request.filter.query.name}" was found.` };
+            const profile = (await server.db.execute(request))?.object?.[0];
+            if (!profile?.uuid) return { error: `No API configuration named "${request.filter.query.name}" was found.` };
             const match = Object.entries(aiConfig.providers).find(([providerId, config]) =>
                 providerId === request.filter.query.name || config?.api === request.filter.query.name
             );
@@ -256,25 +257,25 @@ function createRenderCrudTool(server) {
             method: 'object.read', array: input.array,
             ...(input.storage !== undefined && { storage: input.storage }),
             ...(input.database !== undefined && { database: input.database }),
-            filter: { query: { _id: input.object }, key: { _id: 1 }, limit: 1 },
+            filter: { query: documentSelector(input.object), key: { uuid: 1 }, limit: 1 },
             mcpView: { key: input.key, language: input.language, display: input.display },
             organization_id: context.organization_id, host: context.host, apikey: context.apikey
         }),
         handler: async (request, context) => {
             const { mcpView, ...crudRequest } = request;
-            const record = (await server.crud.send(crudRequest))?.object?.[0];
-            if (!record?._id) throw new Error('The requested record could not be found.');
+            const record = (await server.db.execute(crudRequest))?.object?.[0];
+            if (!record?.uuid) throw new Error('The requested record could not be found.');
             const appRequest = await server.authorize.request(trusted(context, {
                 method: 'object.read', array: 'apps',
-                filter: { query: { array: request.array }, key: { _id: 1, path: 1, array: 1 }, limit: 20 }
+                filter: { query: { array: request.array }, key: { uuid: 1, path: 1, array: 1 }, limit: 20 }
             }), context.user_id);
-            const app = (await server.crud.send(appRequest))?.object?.find(item =>
+            const app = (await server.db.execute(appRequest))?.object?.find(item =>
                 (Array.isArray(item.array) ? item.array : [item.array]).includes(request.array));
             return { reference: {
-                method: 'object.read', filter: {}, app_id: app?._id, app_path: app?.path,
+                method: 'object.read', filter: {}, app_id: app?.uuid, app_path: app?.path,
                 ...(request.storage !== undefined && { storage: request.storage }),
                 ...(request.database !== undefined && { database: request.database }),
-                array: request.array, object: record._id, key: mcpView?.key,
+                array: request.array, object: record.uuid, key: mcpView?.key,
                 language: mcpView?.language, display: mcpView?.display || 'details'
             } };
         }

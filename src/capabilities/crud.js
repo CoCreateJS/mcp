@@ -32,9 +32,9 @@ export function createMcpCrudTool(server) {
             organization_id: context.organization_id,
             host: context.host,
             apikey: context.apikey,
-            filter: { query, key: { _id: 1, name: 1, singularName: 1, path: 1, array: 1, filter: 1 }, limit }
+            filter: { query, key: { uuid: 1, name: 1, singularName: 1, path: 1, array: 1, filter: 1 }, limit }
         }, context.user_id);
-        return (await server.crud.send(request))?.object ?? [];
+        return (await server.db.execute(request))?.object ?? [];
     };
 
     const resolveApp = async (array, context) => {
@@ -89,7 +89,7 @@ export function createMcpCrudTool(server) {
             if (app?.array) {
                 const requestedArray = request.array;
                 request.array = Array.isArray(app.array) ? app.array[0] : app.array;
-                request.app_id = app._id;
+                request.app_id = app.uuid;
                 if (app.filter?.query && request.method === 'object.create') {
                     const defaults = Object.fromEntries(Object.entries(app.filter.query)
                         .filter(([, value]) => value === null || ['string', 'number', 'boolean'].includes(typeof value)));
@@ -182,7 +182,7 @@ export function createMcpCrudTool(server) {
         },
         handler: async (request, context) => {
             const { requestedArray, ...operation } = request;
-            const response = await server.crud.send(operation);
+            const response = await server.db.execute(operation);
             const resultKey = operation.method.split('.')[0];
             const items = response?.[resultKey];
             if (operation.method === 'object.read' && operation.array === 'apps' && Array.isArray(items)) {
@@ -199,15 +199,15 @@ export function createMcpCrudTool(server) {
             }
             const excluded = ['apps', 'apis', 'endpoints', 'webhooks', 'ai-instructions'];
             const references = operation.method.startsWith('object.') && Array.isArray(items) && !excluded.includes(operation.array)
-                ? items.filter(item => item?._id).map(item => ({
+                ? items.filter(item => item?.uuid).map(item => ({
                     method: operation.method,
                     filter: operation.filter || {},
-                    ...(app?._id && { app_id: app._id }),
+                    ...(app?.uuid && { app_id: app.uuid }),
                     ...(app?.path && { app_path: app.path }),
                     ...(operation.storage !== undefined && { storage: operation.storage }),
                     ...(operation.database !== undefined && { database: operation.database }),
                     array: operation.array,
-                    object: item._id,
+                    object: item.uuid,
                     key: '{}',
                     language: 'json'
                 }))
@@ -243,8 +243,8 @@ export function createAppTools(server) {
                 return { method: 'object.read', array: 'apps', filter: { query: filter, limit: Math.min(Math.max(input.limit || 50, 1), 100) }, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
             },
             handler: async request => {
-                const response = await server.crud.send(request);
-                return { apps: (response?.object ?? []).map(({ _id, name, singularName, array, path, description, filter }) => ({ _id, name, singularName, array, path, description, filter })) };
+                const response = await server.db.execute(request);
+                return { apps: (response?.object ?? []).map(({ uuid, name, singularName, array, path, description, filter }) => ({ uuid, name, singularName, array, path, description, filter })) };
             }
         }
     ];

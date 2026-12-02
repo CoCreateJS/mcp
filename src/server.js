@@ -58,10 +58,10 @@ async function authenticateApiKey(server, req) {
         ? new URL(`https://${server.host}`).hostname
         : null;
     const organization = server.organization_id && configuredHost === host
-        ? { _id: server.organization_id }
-        : await server.crud.getOrganization({ host });
+        ? { uuid: server.organization_id }
+        : await server.db.getOrganization({ host });
 
-    if (!organization?._id || organization.error)
+    if (!organization?.uuid || organization.error)
         throw Object.assign(new Error('Organization not found for this host.'), { status: 404 });
 
     const apikey = req.headers['x-api-key'];
@@ -69,7 +69,7 @@ async function authenticateApiKey(server, req) {
         throw Object.assign(new Error('An OAuth access token or X-Api-Key is required.'), { status: 401 });
 
     return {
-        organization_id: organization._id,
+        organization_id: organization.uuid,
         host,
         apikey,
         client: req.headers['mcp-client-name'] || 'mcp-client'
@@ -103,7 +103,7 @@ async function normalizeAgentCall(server, message, context, options) {
             ...(context.apikey && { apikey: context.apikey }),
             mcp: [{ provider, request: message, callId }]
         }, context.user_id);
-        normalized = await server.workflow.execute(workflowRequest);
+        normalized = await server.workflow.execute(workflowRequest, { send: false });
     } else {
         // Keep compatibility with deployments before the mcp workflow is seeded.
         const { name, arguments: args = {} } = message.params || {};

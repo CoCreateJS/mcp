@@ -33,10 +33,10 @@ function resolveSource(source, filesByPath) {
     };
 }
 
-export async function loadDefaultInstructions({ crud, organization_id, logger = console }) {
+export async function loadDefaultInstructions({ db, organization_id, logger = console }) {
     const defaultInstructions = new Map();
 
-    const instructionsData = await crud.send({
+    const instructionsData = await db.execute({
         method: 'object.read',
         array: 'ai-instructions',
         organization_id,
@@ -57,7 +57,7 @@ export async function loadDefaultInstructions({ crud, organization_id, logger = 
     let filesData = { object: [] };
     if (sourcePaths.length) {
         try {
-            filesData = await crud.send({
+            filesData = await db.execute({
                 method: 'object.read',
                 array: 'files',
                 organization_id,

@@ -1,3 +1,4 @@
+import { serverQuery } from '@cocreate/utils';
 import { platformAccessError } from '../platform.js';
 
 /**
@@ -12,13 +13,13 @@ import { platformAccessError } from '../platform.js';
  * Factory creating the manage_server_cluster tool definition.
  *
  * @param {Object} options
- * @param {Object} options.server - Server context instance containing server.crud
+ * @param {Object} options.server - Server context instance containing server.db
  * @returns {Object} Copilot tool definition for manage_server_cluster
  * @private
  * @environment server
  */
 export function createServerClusterTool({ server }) {
-  const crud = server.crud;
+  const db = server.db;
 
   return {
     name: 'manage_server_cluster',
@@ -43,7 +44,7 @@ export function createServerClusterTool({ server }) {
               success: true,
               action: 'self',
               server: {
-                _id: server.id,
+                uuid: server.documentUuid ?? server.id, server_id: server.id,
                 host: server.host,
                 ip: server.ip,
                 isPrimary: server.isPrimary,
@@ -63,8 +64,8 @@ export function createServerClusterTool({ server }) {
               return { success: false, error: 'Either "serverId" or "host" is required for get action.' };
             }
 
-            const query = serverId ? { _id: serverId } : { host };
-            const response = await crud.send({
+            const query = serverId ? serverQuery(serverId) : { host };
+            const response = await db.execute({
               method: 'object.read',
               array: 'servers',
               organization_id: context.organization_id,
@@ -77,7 +78,7 @@ export function createServerClusterTool({ server }) {
 
           case 'list': {
             const query = status ? { status } : {};
-            const response = await crud.send({
+            const response = await db.execute({
               method: 'object.read',
               array: 'servers',
               organization_id: context.organization_id,

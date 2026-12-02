@@ -8,7 +8,7 @@ import { platformAccessError, projectStorageTarget } from '../platform.js';
  *
  * @param {Object} options
  * @param {Object} options.server - Server context instance
- * @param {Object} options.crud - CoCreate CRUD service
+ * @param {Object} options.db - CoCreate CRUD service
  * @param {string} options.defaultStorageTarget - Default virtual or local target
  * @param {boolean} options.allowLocalFileSystem - Flag indicating whether local disk writes are enabled
  * @returns {Array<Object>} Array of tool definitions for copilot file actions
@@ -17,7 +17,7 @@ import { platformAccessError, projectStorageTarget } from '../platform.js';
  */
 export function createFileTools({
   server,
-  crud,
+  db,
   defaultStorageTarget,
   allowLocalFileSystem,
   allowUnconfirmedLocalWrite
@@ -62,7 +62,7 @@ export function createFileTools({
         pathname,
         hostname: context.host,
         organizationId: context.organization_id,
-        crud
+        db
       });
     }
   };
@@ -71,7 +71,7 @@ export function createFileTools({
     name: 'read_virtual_file',
 
     handler: async ({ filePath }, context) => {
-      const result = await crud.send({
+      const result = await db.execute({
         method: 'object.read',
         array: 'files',
         organization_id: context.organization_id,
@@ -93,7 +93,7 @@ export function createFileTools({
         metadata: file.metadata,
         reference: {
           array: 'files',
-          object: file._id,
+          object: file.uuid,
           key: file.src !== undefined ? 'src' : 'content'
         }
       };
@@ -111,7 +111,7 @@ export function createFileTools({
         ? '/'
         : path.posix.basename(filePathname);
 
-      const existing = await crud.send({
+      const existing = await db.execute({
         method: 'object.read',
         array: 'files',
         organization_id: context.organization_id,
@@ -124,13 +124,13 @@ export function createFileTools({
       const existingFile = existing.object[0];
       let saveResult;
 
-      if (existingFile && existingFile._id) {
-        saveResult = await crud.send({
+      if (existingFile && existingFile.uuid) {
+        saveResult = await db.execute({
           method: 'object.update',
           array: 'files',
           organization_id: context.organization_id,
           object: [{
-            _id: existingFile._id,
+            uuid: existingFile.uuid,
             host: ['*'],
             directory,
             path: filePathname,
@@ -142,7 +142,7 @@ export function createFileTools({
           }]
         });
       } else {
-        saveResult = await crud.send({
+        saveResult = await db.execute({
           method: 'object.create',
           array: 'files',
           organization_id: context.organization_id,
@@ -194,7 +194,7 @@ export function createFileTools({
     name: 'list_virtual_files',
 
     handler: async ({ prefix, limit = 200 }, context) => {
-      const result = await crud.send({
+      const result = await db.execute({
         method: 'object.read',
         array: 'files',
         organization_id: context.organization_id,
@@ -227,7 +227,7 @@ export function createFileTools({
 
     handler: async ({ filePath }, context) => {
       const pathname = normalizeVirtualPath(filePath);
-      const existing = await crud.send({
+      const existing = await db.execute({
         method: 'object.read',
         array: 'files',
         organization_id: context.organization_id,
@@ -237,7 +237,7 @@ export function createFileTools({
         }
       });
       const existingFile = existing.object?.[0] ?? null;
-      const result = await crud.send({
+      const result = await db.execute({
         method: 'object.delete',
         array: 'files',
         organization_id: context.organization_id,

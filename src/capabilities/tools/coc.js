@@ -43,7 +43,7 @@ export function createCocTool({
   allowUnconfirmedLocalWrite
 }) {
   const workspaces = createWorkspaceResolver(server);
-  const crud = server.crud;
+  const db = server.db;
 
   async function downloadTarget(target, context, overwrite) {
     const pathname = normalizeVirtualPath(target);
@@ -63,7 +63,7 @@ export function createCocTool({
     let skipped = 0;
 
     while (true) {
-      const response = await crud.send({
+      const response = await db.execute({
         method: 'object.read',
         array: 'files',
         organization_id: context.organization_id,
@@ -72,7 +72,7 @@ export function createCocTool({
           query,
           sort: [
             { key: 'pathname', direction: 'asc' },
-            { key: '_id', direction: 'asc' }
+            { key: 'uuid', direction: 'asc' }
           ],
           index,
           limit: 1
@@ -167,7 +167,7 @@ export function createCocTool({
           if (!stats.isFile()) throw new Error(`Upload target must be a file: ${target}`);
           const pathname = normalizeVirtualPath(target);
           const content = await fs.readFile(fullPath, 'utf8');
-          const existing = await crud.send({
+          const existing = await db.execute({
             method: 'object.read',
             array: 'files',
             organization_id: context.organization_id,
@@ -176,7 +176,7 @@ export function createCocTool({
           });
           const record = existing?.object?.[0];
           const object = {
-            ...(record?._id && { _id: record._id }),
+            ...(record?.uuid && { uuid: record.uuid }),
             pathname,
             path: path.posix.dirname(pathname),
             directory: path.posix.basename(path.posix.dirname(pathname)),
@@ -185,8 +185,8 @@ export function createCocTool({
             'content-type': record?.['content-type'] ?? inferMimeType(pathname),
             public: record?.public ?? 'true'
           };
-          await crud.send({
-            method: record?._id ? 'object.update' : 'object.create',
+          await db.execute({
+            method: record?.uuid ? 'object.update' : 'object.create',
             array: 'files',
             organization_id: context.organization_id,
             host: context.host,
