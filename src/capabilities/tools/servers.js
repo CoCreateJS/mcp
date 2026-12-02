@@ -66,7 +66,7 @@ export function createServerClusterTool({ server }) {
 
             const query = serverId ? serverQuery(serverId) : { host };
             const response = await db.execute({
-              method: 'object.read',
+              method: 'db.object.read',
               array: 'servers',
               organization_id: context.organization_id,
               filter: { query, limit: 1 }
@@ -79,7 +79,7 @@ export function createServerClusterTool({ server }) {
           case 'list': {
             const query = status ? { status } : {};
             const response = await db.execute({
-              method: 'object.read',
+              method: 'db.object.read',
               array: 'servers',
               organization_id: context.organization_id,
               filter: { query, limit }

@@ -72,7 +72,7 @@ export function createFileTools({
 
     handler: async ({ filePath }, context) => {
       const result = await db.execute({
-        method: 'object.read',
+        method: 'db.object.read',
         array: 'files',
         organization_id: context.organization_id,
         filter: {
@@ -112,7 +112,7 @@ export function createFileTools({
         : path.posix.basename(filePathname);
 
       const existing = await db.execute({
-        method: 'object.read',
+        method: 'db.object.read',
         array: 'files',
         organization_id: context.organization_id,
         filter: {
@@ -126,7 +126,7 @@ export function createFileTools({
 
       if (existingFile && existingFile.uuid) {
         saveResult = await db.execute({
-          method: 'object.update',
+          method: 'db.object.update',
           array: 'files',
           organization_id: context.organization_id,
           object: [{
@@ -143,7 +143,7 @@ export function createFileTools({
         });
       } else {
         saveResult = await db.execute({
-          method: 'object.create',
+          method: 'db.object.create',
           array: 'files',
           organization_id: context.organization_id,
           object: [{
@@ -195,7 +195,7 @@ export function createFileTools({
 
     handler: async ({ prefix, limit = 200 }, context) => {
       const result = await db.execute({
-        method: 'object.read',
+        method: 'db.object.read',
         array: 'files',
         organization_id: context.organization_id,
         filter: {
@@ -228,7 +228,7 @@ export function createFileTools({
     handler: async ({ filePath }, context) => {
       const pathname = normalizeVirtualPath(filePath);
       const existing = await db.execute({
-        method: 'object.read',
+        method: 'db.object.read',
         array: 'files',
         organization_id: context.organization_id,
         filter: {
@@ -238,7 +238,7 @@ export function createFileTools({
       });
       const existingFile = existing.object?.[0] ?? null;
       const result = await db.execute({
-        method: 'object.delete',
+        method: 'db.object.delete',
         array: 'files',
         organization_id: context.organization_id,
         filter: {

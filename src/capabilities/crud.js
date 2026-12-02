@@ -28,7 +28,7 @@ export function createMcpCrudTool(server) {
 
     const readApps = async (context, query, limit = 10) => {
         const request = await server.authorize.request({
-            method: 'object.read', array: 'apps',
+            method: 'db.object.read', array: 'apps',
             organization_id: context.organization_id,
             host: context.host,
             apikey: context.apikey,
@@ -90,7 +90,7 @@ export function createMcpCrudTool(server) {
                 const requestedArray = request.array;
                 request.array = Array.isArray(app.array) ? app.array[0] : app.array;
                 request.app_id = app.uuid;
-                if (app.filter?.query && request.method === 'object.create') {
+                if (app.filter?.query && request.method === 'db.object.create') {
                     const defaults = Object.fromEntries(Object.entries(app.filter.query)
                         .filter(([, value]) => value === null || ['string', 'number', 'boolean'].includes(typeof value)));
                     request.object = (Array.isArray(request.object) ? request.object : [request.object])
@@ -125,7 +125,7 @@ export function createMcpCrudTool(server) {
         if (Object.keys(filter).length) request.filter = filter;
         else delete request.filter;
 
-        const writes = ['object.create', 'object.update'].includes(request.method);
+        const writes = ['db.object.create', 'db.object.update'].includes(request.method);
         const records = Array.isArray(request.object) ? request.object : [request.object];
         if (writes && request.array === 'secrets') {
             throw new Error('External API credentials cannot be written to secrets.');
@@ -185,7 +185,7 @@ export function createMcpCrudTool(server) {
             const response = await server.db.execute(operation);
             const resultKey = operation.method.split('.')[0];
             const items = response?.[resultKey];
-            if (operation.method === 'object.read' && operation.array === 'apps' && Array.isArray(items)) {
+            if (operation.method === 'db.object.read' && operation.array === 'apps' && Array.isArray(items)) {
                 for (const app of items) {
                     for (const name of [app.name, app.singularName]) if (name) appCache.set(normalizeName(name), app);
                     for (const array of Array.isArray(app.array) ? app.array : [app.array]) if (array) activeAppsByArray.set(normalizeName(array), app);
@@ -240,7 +240,7 @@ export function createAppTools(server) {
                         { array: { $regex: exact, $options: 'i' } }
                     ];
                 }
-                return { method: 'object.read', array: 'apps', filter: { query: filter, limit: Math.min(Math.max(input.limit || 50, 1), 100) }, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
+                return { method: 'db.object.read', array: 'apps', filter: { query: filter, limit: Math.min(Math.max(input.limit || 50, 1), 100) }, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
             },
             handler: async request => {
                 const response = await server.db.execute(request);

@@ -27,18 +27,18 @@ function createServer({
                 calls.crud.push(payload);
                 if (payload.array === 'apps') return { object: [] };
                 if (payload.array === 'mcp-oauth') {
-                    if (payload.method === 'object.read') {
+                    if (payload.method === 'db.object.read') {
                         const query = payload.filter?.query || {};
                         return { object: oauthRecords.filter(record =>
                             Object.entries(query).every(([key, value]) => record[key] === value)
                         ).slice(0, payload.filter?.limit || 100) };
                     }
-                    if (payload.method === 'object.create') {
+                    if (payload.method === 'db.object.create') {
                         const records = Array.isArray(payload.object) ? payload.object : [payload.object];
                         oauthRecords.push(...records);
                         return { object: records };
                     }
-                    if (payload.method === 'object.delete') {
+                    if (payload.method === 'db.object.delete') {
                         const index = oauthRecords.findIndex(record => record._id === payload.object?._id);
                         if (index !== -1) oauthRecords.splice(index, 1);
                         return { success: true };
@@ -179,7 +179,7 @@ test('completes DCR, authorization-code PKCE, and an OAuth-authenticated tool ca
         aiConfig: {},
         tools: [{
             name: 'who_am_i',
-            authorize: async () => ({ method: 'object.read', array: 'contacts' }),
+            authorize: async () => ({ method: 'db.object.read', array: 'contacts' }),
             handler: async (_request, context) => ({ user_id: context.user_id })
         }]
     });
@@ -308,7 +308,7 @@ test('passes the caller API key through authorization and overwrites tenant argu
         params: {
             name: 'crud',
             arguments: {
-                method: 'object.read',
+                method: 'db.object.read',
                 array: 'tasks',
                 organization_id: 'attacker-organization',
                 host: 'attacker.example.test'
@@ -325,14 +325,14 @@ test('passes the caller API key through authorization and overwrites tenant argu
         apikey: 'user-api-key'
     });
     assert.deepEqual(calls.authorized.find(payload => payload.array === 'tasks'), {
-        method: 'object.read',
+        method: 'db.object.read',
         array: 'tasks',
         organization_id: 'tenant-organization',
         host: 'tenant.example.test',
         apikey: 'user-api-key'
     });
     assert.deepEqual(calls.crud.find(payload => payload.array === 'tasks'), {
-        method: 'object.read',
+        method: 'db.object.read',
         array: 'tasks',
         organization_id: 'tenant-organization',
         host: 'tenant.example.test'
@@ -341,19 +341,19 @@ test('passes the caller API key through authorization and overwrites tenant argu
 });
 
 test('does not dispatch unauthorized CRUD calls', async () => {
-    const { server, calls } = createServer({ deniedMethods: ['object.read'] });
+    const { server, calls } = createServer({ deniedMethods: ['db.object.read'] });
     const mcp = MCP.init(server);
     const response = await post(server, {
         jsonrpc: '2.0',
         id: 4,
         method: 'tools/call',
-        params: { name: 'crud', arguments: { method: 'object.read', array: 'tasks' } }
+        params: { name: 'crud', arguments: { method: 'db.object.read', array: 'tasks' } }
     });
 
     assert.equal(response.status, 200);
     assert.equal(response.json.result.isError, true);
     assert.match(response.json.result.content[0].text, /not authorized/i);
-    assert.deepEqual(calls.authorized.map(payload => payload.method), ['mcp.connect', 'object.read']);
+    assert.deepEqual(calls.authorized.map(payload => payload.method), ['mcp.connect', 'db.object.read']);
     assert.equal(calls.authorized.filter(payload => payload.array === 'tasks').length, 0);
     assert.equal(calls.crud.filter(payload => payload.array === 'tasks').length, 0);
     mcp.close();
@@ -429,7 +429,7 @@ test('blocks secret reads before authorization or CRUD dispatch', async () => {
         jsonrpc: '2.0',
         id: 5,
         method: 'tools/call',
-        params: { name: 'crud', arguments: { method: 'object.read', array: 'secrets' } }
+        params: { name: 'crud', arguments: { method: 'db.object.read', array: 'secrets' } }
     });
 
     assert.equal(response.json.result.isError, true);

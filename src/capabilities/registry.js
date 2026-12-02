@@ -169,7 +169,7 @@ function createInstructionTools(server) {
             authorize: async (input, context) => {
                 const query = { conversation_id: input.conversation_id };
                 if (input.query) query.content = { $regex: input.query.slice(0, 200).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-                return { method: 'object.read', array: 'ai-messages', filter: { query, key: { role: 1, content: 1 }, sort: [{ key: 'uuid', direction: -1 }], index: Math.max(Number(input.skip) || 0, 0), limit: Math.min(Math.max(Number(input.limit) || 12, 1), 20) }, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
+                return { method: 'db.object.read', array: 'ai-messages', filter: { query, key: { role: 1, content: 1 }, sort: [{ key: 'uuid', direction: -1 }], index: Math.max(Number(input.skip) || 0, 0), limit: Math.min(Math.max(Number(input.limit) || 12, 1), 20) }, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
             },
             handler: async request => {
                 const response = await server.db.execute(request);
@@ -181,7 +181,7 @@ function createInstructionTools(server) {
             description: 'List enabled CoCreate AI instruction names and descriptions. Use get_ai_instructions to fetch the relevant guidance and sources.',
             inputSchema: { type: 'object', properties: { search: { type: 'string' }, limit: { type: 'integer' } }, additionalProperties: false },
             authorize: async (input, context) => ({
-                method: 'object.read', array: 'ai-instructions',
+                method: 'db.object.read', array: 'ai-instructions',
                 filter: { query: { enabled: true, ...(input.search && { name: { $regex: input.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }) }, key: { name: 1, description: 1, default: 1 }, limit: Math.min(Math.max(input.limit || 100, 1), 100) },
                 organization_id: context.organization_id, host: context.host, apikey: context.apikey
             }),
@@ -195,7 +195,7 @@ function createInstructionTools(server) {
             description: 'Fetch named CoCreate operating instructions, examples, and the content of referenced source files.',
             inputSchema: fixedToolConfigs.get_ai_instructions.parameters,
             authorize: async (input, context) => ({
-                method: 'object.read', array: 'ai-instructions',
+                method: 'db.object.read', array: 'ai-instructions',
                 filter: { query: { name: input.name, enabled: true }, limit: 1 },
                 organization_id: context.organization_id, host: context.host, apikey: context.apikey
             }),
@@ -208,7 +208,7 @@ function createInstructionTools(server) {
                     const pathname = source.pathname ?? source.path;
                     if (!pathname) { sources.push({ ...source, found: false }); continue; }
                     const fileRequest = await server.authorize.request(trusted(context, {
-                        method: 'object.read', array: 'files',
+                        method: 'db.object.read', array: 'files',
                         filter: { query: { $or: [{ pathname }, { path: pathname }] }, key: { name: 1, pathname: 1, path: 1, src: 1, content: 1, 'content-type': 1, updated: 1 }, limit: 1 }
                     }), context.user_id);
                     const file = (await server.db.execute(fileRequest))?.object?.[0];
@@ -228,7 +228,7 @@ function createCredentialDescriptionTool(server, aiConfig) {
         name: 'describe_api_credentials',
         description: 'Describe which credential fields a configured AI provider API profile requires. Never returns credential values.',
         inputSchema: { type: 'object', properties: { api: { type: 'string' } }, required: ['api'], additionalProperties: false },
-        authorize: async (input, context) => ({ method: 'object.read', array: 'apis', filter: { query: { name: input.api }, limit: 1 }, organization_id: context.organization_id, host: context.host, apikey: context.apikey }),
+        authorize: async (input, context) => ({ method: 'db.object.read', array: 'apis', filter: { query: { name: input.api }, limit: 1 }, organization_id: context.organization_id, host: context.host, apikey: context.apikey }),
         handler: async (request) => {
             const profile = (await server.db.execute(request))?.object?.[0];
             if (!profile?.uuid) return { error: `No API configuration named "${request.filter.query.name}" was found.` };
@@ -254,7 +254,7 @@ function createRenderCrudTool(server) {
         description: fixedToolConfigs.render_crud.description,
         inputSchema: fixedToolConfigs.render_crud.parameters,
         authorize: async (input, context) => ({
-            method: 'object.read', array: input.array,
+            method: 'db.object.read', array: input.array,
             ...(input.storage !== undefined && { storage: input.storage }),
             ...(input.database !== undefined && { database: input.database }),
             filter: { query: documentSelector(input.object), key: { uuid: 1 }, limit: 1 },
@@ -266,13 +266,13 @@ function createRenderCrudTool(server) {
             const record = (await server.db.execute(crudRequest))?.object?.[0];
             if (!record?.uuid) throw new Error('The requested record could not be found.');
             const appRequest = await server.authorize.request(trusted(context, {
-                method: 'object.read', array: 'apps',
+                method: 'db.object.read', array: 'apps',
                 filter: { query: { array: request.array }, key: { uuid: 1, path: 1, array: 1 }, limit: 20 }
             }), context.user_id);
             const app = (await server.db.execute(appRequest))?.object?.find(item =>
                 (Array.isArray(item.array) ? item.array : [item.array]).includes(request.array));
             return { reference: {
-                method: 'object.read', filter: {}, app_id: app?.uuid, app_path: app?.path,
+                method: 'db.object.read', filter: {}, app_id: app?.uuid, app_path: app?.path,
                 ...(request.storage !== undefined && { storage: request.storage }),
                 ...(request.database !== undefined && { database: request.database }),
                 array: request.array, object: record.uuid, key: mcpView?.key,

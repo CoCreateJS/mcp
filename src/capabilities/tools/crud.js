@@ -46,7 +46,7 @@ export function createCrudTool({ db, organization_id, host }) {
 
     const exact = `^${escapeRegExp(array)}$`;
     const response = await db.execute({
-      method: 'object.read',
+      method: 'db.object.read',
       array: 'apps',
       organization_id,
       host,
@@ -111,7 +111,7 @@ export function createCrudTool({ db, organization_id, host }) {
           request.array = app.array;
           payload.array = app.array;
           payload.app_id = app.uuid;
-          if (app.filter?.query && request.method === 'object.create') {
+          if (app.filter?.query && request.method === 'db.object.create') {
             const defaults = Object.fromEntries(
               Object.entries(app.filter.query).filter(([, value]) =>
                 value === null || ['string', 'number', 'boolean'].includes(typeof value)
@@ -254,7 +254,7 @@ export function createCrudTool({ db, organization_id, host }) {
       const responseItems = responseKey ? response?.[responseKey] : undefined;
 
       if (
-        request.method === 'object.read' &&
+        request.method === 'db.object.read' &&
         request.array === 'apps' &&
         Array.isArray(responseItems) &&
         responseItems.length === 1
@@ -262,7 +262,7 @@ export function createCrudTool({ db, organization_id, host }) {
         let [app] = responseItems;
         if (app?.uuid && (!Object.hasOwn(app, 'array') || !Object.hasOwn(app, 'filter'))) {
           const appResponse = await db.execute({
-            method: 'object.read',
+            method: 'db.object.read',
             array: 'apps',
             organization_id,
             host,

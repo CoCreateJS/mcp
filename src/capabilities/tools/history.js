@@ -32,7 +32,7 @@ export function createHistoryTool({ db, organization_id, host, conversation_id }
       }
 
       const response = await db.execute({
-        method: 'object.read',
+        method: 'db.object.read',
         array: 'ai-messages',
         organization_id,
         host,

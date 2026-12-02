@@ -85,7 +85,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
         'get_ai_instructions',
         'Retrieve named CoCreate AI operating instructions with examples and referenced source files.',
         object({ name: string }, ['name']),
-        input => ({ method: 'object.read', array: 'ai-instructions', filter: { query: { name: input.name, enabled: true }, limit: 1 } }),
+        input => ({ method: 'db.object.read', array: 'ai-instructions', filter: { query: { name: input.name, enabled: true }, limit: 1 } }),
         async (request, context) => {
             const result = await server.db.execute(request);
             const instruction = result?.object?.[0];
@@ -98,7 +98,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
                     continue;
                 }
                 const fileResponse = await sendCrud(server, context, {
-                    method: 'object.read', array: 'files',
+                    method: 'db.object.read', array: 'files',
                     filter: { query: { $or: [{ pathname }, { path: pathname }] }, limit: 1 }
                 });
                 const file = fileResponse?.object?.[0];
@@ -121,7 +121,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
         'Resolve a CoCreate object reference returned by a previous read, including one selected field or full details.',
         object({ array: string, object: string, key: string, storage: string, database: string }, ['array', 'object']),
         input => ({
-            method: 'object.read', array: input.array,
+            method: 'db.object.read', array: input.array,
             ...(input.storage !== undefined && { storage: input.storage }),
             ...(input.database !== undefined && { database: input.database }),
             filter: { query: documentSelector(input.object), ...(input.key ? { key: { [input.key]: 1, uuid: 1 } } : {}), limit: 1 }
@@ -194,7 +194,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
                 if (action === 'list' || action === 'get') {
                     const query = action === 'get' ? (args.serverId ? serverQuery(args.serverId) : { host: args.host }) : args.status ? { status: args.status } : {};
                     if (action === 'get' && !args.serverId && !args.host) throw new Error('serverId or host is required.');
-                    const response = await sendCrud(server, context, { method: 'object.read', array: 'servers', filter: { query, limit: Math.min(Math.max(Number(args.limit) || (action === 'get' ? 1 : 50), 1), 100) } });
+                    const response = await sendCrud(server, context, { method: 'db.object.read', array: 'servers', filter: { query, limit: Math.min(Math.max(Number(args.limit) || (action === 'get' ? 1 : 50), 1), 100) } });
                     return action === 'get' ? response?.object?.[0] : response?.object ?? [];
                 }
                 if (action === 'control') {
