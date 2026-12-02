@@ -16,7 +16,7 @@ function createServer({
     const server = {
         routes: new Map(),
         host: serverHost,
-        organization_id: serverHost === expectedHost ? 'server-organization' : undefined,
+        organizationId: serverHost === expectedHost ? 'server-organization' : undefined,
         db: {
             async getOrganization({ host }) {
                 calls.organizationLookups.push(host);
@@ -49,7 +49,7 @@ function createServer({
         },
         authenticate: {
             async decodeToken(token) {
-                if (token === 'user-session') return { user_id: 'user-1', expires: Date.now() + 60_000 };
+                if (token === 'user-session') return { userId: 'user-1', expires: Date.now() + 60_000 };
                 throw new Error('Not a user session');
             }
         },
@@ -180,7 +180,7 @@ test('completes DCR, authorization-code PKCE, and an OAuth-authenticated tool ca
         tools: [{
             name: 'who_am_i',
             authorize: async () => ({ method: 'db.object.read', array: 'contacts' }),
-            handler: async (_request, context) => ({ user_id: context.user_id })
+            handler: async (_request, context) => ({ userId: context.userId })
         }]
     });
 
@@ -248,7 +248,7 @@ test('completes DCR, authorization-code PKCE, and an OAuth-authenticated tool ca
     });
     assert.equal(token.status, 200);
     assert.equal(token.json.token_type, 'Bearer');
-    assert.ok(oauthRecords.some(record => record.type === 'token' && record.user_id === 'user-1'));
+    assert.ok(oauthRecords.some(record => record.type === 'token' && record.userId === 'user-1'));
     const issuedToken = oauthRecords.find(record => record.type === 'token');
     assert.equal(issuedToken.token_hash, createHash('sha256').update(token.json.access_token).digest('hex'));
     assert.equal(issuedToken.resource, 'https://tenant.example.test/mcp');
@@ -260,8 +260,8 @@ test('completes DCR, authorization-code PKCE, and an OAuth-authenticated tool ca
         params: { name: 'who_am_i', arguments: {} }
     }, { apiKey: null, authorization: `Bearer ${token.json.access_token}` });
     assert.equal(toolCall.status, 200);
-    assert.deepEqual(toolCall.json.result.structuredContent, { user_id: 'user-1' }, JSON.stringify({ response: toolCall.json, oauthQueries: calls.crud.filter(query => query.array === 'mcp-oauth') }));
-    assert.equal(calls.authorized.at(-1).user_id, 'user-1');
+    assert.deepEqual(toolCall.json.result.structuredContent, { userId: 'user-1' }, JSON.stringify({ response: toolCall.json, oauthQueries: calls.crud.filter(query => query.array === 'mcp-oauth') }));
+    assert.equal(calls.authorized.at(-1).userId, 'user-1');
     assert.equal(calls.authorized.at(-1).apikey, undefined);
     mcp.close();
 });
@@ -294,7 +294,7 @@ test('uses the configured server organization for the server host', async () => 
 
     assert.equal(response.status, 200);
     assert.equal(calls.organizationLookups.length, 0);
-    assert.equal(calls.authorized[0].organization_id, 'server-organization');
+    assert.equal(calls.authorized[0].organizationId, 'server-organization');
     mcp.close();
 });
 
@@ -310,7 +310,7 @@ test('passes the caller API key through authorization and overwrites tenant argu
             arguments: {
                 method: 'db.object.read',
                 array: 'tasks',
-                organization_id: 'attacker-organization',
+                organizationId: 'attacker-organization',
                 host: 'attacker.example.test'
             }
         }
@@ -320,21 +320,21 @@ test('passes the caller API key through authorization and overwrites tenant argu
     assert.equal(response.json.result.isError, false);
     assert.deepEqual(calls.authorized[0], {
         method: 'mcp.connect',
-        organization_id: 'tenant-organization',
+        organizationId: 'tenant-organization',
         host: 'tenant.example.test',
         apikey: 'user-api-key'
     });
     assert.deepEqual(calls.authorized.find(payload => payload.array === 'tasks'), {
         method: 'db.object.read',
         array: 'tasks',
-        organization_id: 'tenant-organization',
+        organizationId: 'tenant-organization',
         host: 'tenant.example.test',
         apikey: 'user-api-key'
     });
     assert.deepEqual(calls.crud.find(payload => payload.array === 'tasks'), {
         method: 'db.object.read',
         array: 'tasks',
-        organization_id: 'tenant-organization',
+        organizationId: 'tenant-organization',
         host: 'tenant.example.test'
     });
     mcp.close();
@@ -396,7 +396,7 @@ test('authorizes every registered tool operation before invoking its handler', a
     assert.equal(response.json.result.isError, false);
     assert.equal(handlerCalled, true);
     assert.deepEqual(calls.authorized.map(payload => payload.method), ['mcp.connect', 'message.publish']);
-    assert.equal(response.json.result.structuredContent.organization_id, 'tenant-organization');
+    assert.equal(response.json.result.structuredContent.organizationId, 'tenant-organization');
     mcp.close();
 });
 

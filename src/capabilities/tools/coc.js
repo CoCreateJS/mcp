@@ -66,7 +66,7 @@ export function createCocTool({
       const response = await db.execute({
         method: 'db.object.read',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         host: context.host,
         filter: {
           query,
@@ -86,7 +86,7 @@ export function createCocTool({
       if (!filePath) continue;
       const relativePath = filePath.replace(/^\/+/, '');
       const fullPath = await workspaces.resolvePath(
-        context.organization_id,
+        context.organizationId,
         relativePath,
         { forWrite: true }
       );
@@ -117,13 +117,13 @@ export function createCocTool({
     name: 'coc',
 
     handler: async ({ action, paths = [], site = false, overwrite = false }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       if (!allowLocalFileSystem) {
         return { success: false, error: 'Local file system access is disabled.' };
       }
 
-      const workspace = await workspaces.ensure(context.organization_id);
+      const workspace = await workspaces.ensure(context.organizationId);
       const targets = (Array.isArray(paths) ? paths : [paths]).filter(Boolean).map(String);
 
       if (action === 'download') {
@@ -162,7 +162,7 @@ export function createCocTool({
 
         const uploaded = [];
         for (const target of targets) {
-          const fullPath = await workspaces.resolvePath(context.organization_id, target);
+          const fullPath = await workspaces.resolvePath(context.organizationId, target);
           const stats = await fs.stat(fullPath);
           if (!stats.isFile()) throw new Error(`Upload target must be a file: ${target}`);
           const pathname = normalizeVirtualPath(target);
@@ -170,7 +170,7 @@ export function createCocTool({
           const existing = await db.execute({
             method: 'db.object.read',
             array: 'files',
-            organization_id: context.organization_id,
+            organizationId: context.organizationId,
             host: context.host,
             filter: { query: { pathname }, limit: 1 }
           });
@@ -188,7 +188,7 @@ export function createCocTool({
           await db.execute({
             method: record?.uuid ? 'db.object.update' : 'db.object.create',
             array: 'files',
-            organization_id: context.organization_id,
+            organizationId: context.organizationId,
             host: context.host,
             object: [object]
           });

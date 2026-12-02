@@ -50,18 +50,18 @@ export function createFileTools({
     };
   };
   const resolveLocalPath = (filePath, context, options) =>
-    workspaces.resolvePath(context?.organization_id, filePath, options);
+    workspaces.resolvePath(context?.organizationId, filePath, options);
 
   const requestServerFileTool = {
     name: 'request_server_file',
 
     handler: async ({ path: pathname }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       return files.resolveFile({
         pathname,
         hostname: context.host,
-        organizationId: context.organization_id,
+        organizationId: context.organizationId,
         db
       });
     }
@@ -74,7 +74,7 @@ export function createFileTools({
       const result = await db.execute({
         method: 'db.object.read',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         filter: {
           query: virtualPathQuery(filePath),
           limit: 1
@@ -114,7 +114,7 @@ export function createFileTools({
       const existing = await db.execute({
         method: 'db.object.read',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         filter: {
           query: virtualPathQuery(filePath),
           limit: 1
@@ -128,7 +128,7 @@ export function createFileTools({
         saveResult = await db.execute({
           method: 'db.object.update',
           array: 'files',
-          organization_id: context.organization_id,
+          organizationId: context.organizationId,
           object: [{
             uuid: existingFile.uuid,
             host: ['*'],
@@ -145,7 +145,7 @@ export function createFileTools({
         saveResult = await db.execute({
           method: 'db.object.create',
           array: 'files',
-          organization_id: context.organization_id,
+          organizationId: context.organizationId,
           object: [{
             host: ['*'],
             directory,
@@ -161,8 +161,8 @@ export function createFileTools({
 
       await server.send({
         method: 'ai.file.updated',
-        organization_id: context.organization_id,
-        user_id: context.user_id,
+        organizationId: context.organizationId,
+        userId: context.userId,
         clientId: context.clientId,
         broadcast: false,
         log: false,
@@ -197,7 +197,7 @@ export function createFileTools({
       const result = await db.execute({
         method: 'db.object.read',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         filter: {
           query: {},
           limit
@@ -230,7 +230,7 @@ export function createFileTools({
       const existing = await db.execute({
         method: 'db.object.read',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         filter: {
           query: virtualPathQuery(filePath),
           limit: 1
@@ -240,7 +240,7 @@ export function createFileTools({
       const result = await db.execute({
         method: 'db.object.delete',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         filter: {
           query: virtualPathQuery(filePath)
         }
@@ -248,8 +248,8 @@ export function createFileTools({
 
       await server.send({
         method: 'ai.file.deleted',
-        organization_id: context.organization_id,
-        user_id: context.user_id,
+        organizationId: context.organizationId,
+        userId: context.userId,
         clientId: context.clientId,
         broadcast: false,
         log: false,
@@ -274,7 +274,7 @@ export function createFileTools({
     name: 'read_local_file',
 
     handler: async ({ filePath, startLine = 1, endLine }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       if (!allowLocalFileSystem) {
         return { success: false, error: 'Local file system access is disabled.' };
@@ -305,7 +305,7 @@ export function createFileTools({
     name: 'edit_local_file',
 
     handler: async ({ filePath, oldText, newText }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       if (!allowLocalFileSystem) {
         return { success: false, error: 'Local file system access is disabled.' };
@@ -350,7 +350,7 @@ export function createFileTools({
     name: 'write_local_file',
 
     handler: async ({ filePath, content }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       if (!allowLocalFileSystem) {
         return { success: false, error: 'Local file system access is disabled.' };
@@ -373,7 +373,7 @@ export function createFileTools({
     name: 'read_project_file',
 
     handler: async ({ filePath, target = 'auto', startLine, endLine }, context = {}) => {
-      const selected = projectStorageTarget(server, context?.organization_id,
+      const selected = projectStorageTarget(server, context?.organizationId,
         target === 'auto' ? context?.storageTarget : target, defaultStorageTarget);
 
       if (target === 'local' && !allowLocalFileSystem) {
@@ -395,7 +395,7 @@ export function createFileTools({
     name: 'write_project_file',
 
     handler: async ({ filePath, content, mimeType, target = 'auto' }, context = {}) => {
-      const selected = projectStorageTarget(server, context?.organization_id,
+      const selected = projectStorageTarget(server, context?.organizationId,
         target === 'auto' ? context?.storageTarget : target, defaultStorageTarget);
 
       if (target === 'local' && !allowLocalFileSystem) {

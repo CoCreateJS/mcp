@@ -29,11 +29,11 @@ export function createMcpCrudTool(server) {
     const readApps = async (context, query, limit = 10) => {
         const request = await server.authorize.request({
             method: 'db.object.read', array: 'apps',
-            organization_id: context.organization_id,
+            organizationId: context.organizationId,
             host: context.host,
             apikey: context.apikey,
             filter: { query, key: { uuid: 1, name: 1, singularName: 1, path: 1, array: 1, filter: 1 }, limit }
-        }, context.user_id);
+        }, context.userId);
         return (await server.db.execute(request))?.object ?? [];
     };
 
@@ -177,8 +177,8 @@ export function createMcpCrudTool(server) {
         },
         authorize: async (input, context) => {
             const request = await normalizeRequest(input, context);
-            const { organization_id: _organizationId, host: _host, apikey: _apikey, user_id: _userId, ...operation } = request;
-            return { ...operation, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
+            const { organizationId: _organizationId, host: _host, apikey: _apikey, userId: _userId, ...operation } = request;
+            return { ...operation, organizationId: context.organizationId, host: context.host, apikey: context.apikey };
         },
         handler: async (request, context) => {
             const { requestedArray, ...operation } = request;
@@ -240,7 +240,7 @@ export function createAppTools(server) {
                         { array: { $regex: exact, $options: 'i' } }
                     ];
                 }
-                return { method: 'db.object.read', array: 'apps', filter: { query: filter, limit: Math.min(Math.max(input.limit || 50, 1), 100) }, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
+                return { method: 'db.object.read', array: 'apps', filter: { query: filter, limit: Math.min(Math.max(input.limit || 50, 1), 100) }, organizationId: context.organizationId, host: context.host, apikey: context.apikey };
             },
             handler: async request => {
                 const response = await server.db.execute(request);

@@ -57,8 +57,8 @@ async function authenticateApiKey(server, req) {
     const configuredHost = server.host
         ? new URL(`https://${server.host}`).hostname
         : null;
-    const organization = server.organization_id && configuredHost === host
-        ? { uuid: server.organization_id }
+    const organization = server.organizationId && configuredHost === host
+        ? { uuid: server.organizationId }
         : await server.db.getOrganization({ host });
 
     if (!organization?.uuid || organization.error)
@@ -69,7 +69,7 @@ async function authenticateApiKey(server, req) {
         throw Object.assign(new Error('An OAuth access token or X-Api-Key is required.'), { status: 401 });
 
     return {
-        organization_id: organization.uuid,
+        organizationId: organization.uuid,
         host,
         apikey,
         client: req.headers['mcp-client-name'] || 'mcp-client'
@@ -78,9 +78,9 @@ async function authenticateApiKey(server, req) {
 
 function trustedAgentRequest(context, modelId) {
     return {
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         host: context.host,
-        ...(context.user_id && { user_id: context.user_id }),
+        ...(context.userId && { userId: context.userId }),
         ...(context.apikey && { apikey: context.apikey }),
         ...((context.model_id || modelId) && {
             model_id: context.model_id || modelId
@@ -97,12 +97,12 @@ async function normalizeAgentCall(server, message, context, options) {
     if (typeof server.workflow?.execute === 'function') {
         const workflowRequest = await server.authorize.request({
             method: 'workflow.mcp',
-            organization_id: context.organization_id,
+            organizationId: context.organizationId,
             host: context.host,
-            ...(context.user_id && { user_id: context.user_id }),
+            ...(context.userId && { userId: context.userId }),
             ...(context.apikey && { apikey: context.apikey }),
             mcp: [{ provider, request: message, callId }]
-        }, context.user_id);
+        }, context.userId);
         normalized = await server.workflow.execute(workflowRequest, { send: false });
     } else {
         // Keep compatibility with deployments before the mcp workflow is seeded.
@@ -239,7 +239,7 @@ export function init(server, options = {}) {
             if (context?.apikey) {
                 await server.authorize.request({
                     method: 'mcp.connect',
-                    organization_id: context.organization_id,
+                    organizationId: context.organizationId,
                     host: context.host,
                     apikey: context.apikey
                 });
@@ -375,7 +375,7 @@ export function init(server, options = {}) {
     return {
         tools: {
             list: async context => (await toolsForContext(context || {
-                organization_id: server.organization_id,
+                organizationId: server.organizationId,
                 host: server.host
             })).map(mcpTool).sort((a, b) => a.name.localeCompare(b.name))
         },

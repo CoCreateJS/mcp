@@ -21,9 +21,9 @@ export function createSocketTool({ server }) {
 
       const payload = {
         ...data,
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         ...(targetClientId ? { clientId: targetClientId } : {}),
-        ...(context.user_id ? { user_id: context.user_id } : {}),
+        ...(context.userId ? { userId: context.userId } : {}),
         broadcast: broadcast === true,
         log: data.log ?? false
       };

@@ -34,7 +34,7 @@ export function createCommandTool({
     name: 'execute_command',
 
     handler: async ({ command, cwd, timeout: requestedTimeout, input }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       if (!enabled) {
         return { success: false, error: 'Platform command execution is disabled.' };
@@ -49,7 +49,7 @@ export function createCommandTool({
         throw new Error('input must be a string when provided.');
       }
 
-      const workspace = await workspaces.ensure(context.organization_id);
+      const workspace = await workspaces.ensure(context.organizationId);
       const workingDirectory = cwd
         ? path.resolve(workspace, String(cwd))
         : workspace;

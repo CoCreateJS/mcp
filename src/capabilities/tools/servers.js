@@ -35,7 +35,7 @@ export function createServerClusterTool({ server }) {
       value,
       organizations
     }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
 
       switch (action) {
@@ -68,7 +68,7 @@ export function createServerClusterTool({ server }) {
             const response = await db.execute({
               method: 'db.object.read',
               array: 'servers',
-              organization_id: context.organization_id,
+              organizationId: context.organizationId,
               filter: { query, limit: 1 }
             });
 
@@ -81,7 +81,7 @@ export function createServerClusterTool({ server }) {
             const response = await db.execute({
               method: 'db.object.read',
               array: 'servers',
-              organization_id: context.organization_id,
+              organizationId: context.organizationId,
               filter: { query, limit }
             });
 
@@ -117,7 +117,7 @@ export function createServerClusterTool({ server }) {
             const payload = {
               method: operation,
               server: serverId,
-              organization_id: context.organization_id
+              organizationId: context.organizationId
             };
 
             if (worker != null) payload.worker = worker;

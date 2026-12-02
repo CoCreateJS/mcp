@@ -13,13 +13,13 @@
  *
  * @param {Object} options
  * @param {Object} options.db - CoCreate CRUD service
- * @param {string} options.organization_id - Authenticated tenant organization
+ * @param {string} options.organizationId - Authenticated tenant organization
  * @param {string} [options.host] - Authenticated request host
  * @returns {Object} Copilot tool definition for db
  * @private
  * @environment server
  */
-export function createCrudTool({ db, organization_id, host }) {
+export function createCrudTool({ db, organizationId, host }) {
   const appResolutions = new Map();
   const activeAppsByArray = new Map();
   const normalizeResourceName = (value) => String(value || '')
@@ -48,7 +48,7 @@ export function createCrudTool({ db, organization_id, host }) {
     const response = await db.execute({
       method: 'db.object.read',
       array: 'apps',
-      organization_id,
+      organizationId,
       host,
       filter: {
         query: {
@@ -82,8 +82,8 @@ export function createCrudTool({ db, organization_id, host }) {
     name: 'crud',
 
     handler: async (payload) => {
-      if (typeof organization_id !== 'string' || !organization_id.trim()) {
-        return { success: false, error: 'An authenticated organization_id is required for CRUD.' };
+      if (typeof organizationId !== 'string' || !organizationId.trim()) {
+        return { success: false, error: 'An authenticated organizationId is required for CRUD.' };
       }
       if (!/^(storage|database|array|index|object)\.(create|read|update|delete)$/.test(payload?.method ?? '')) {
         return { success: false, error: 'The CRUD tool accepts only CRUD methods; use the scoped API tool for API calls.' };
@@ -244,7 +244,7 @@ export function createCrudTool({ db, organization_id, host }) {
       const response = await db.execute({
         ...request,
         ...(Object.keys(filter).length && { filter }),
-        organization_id,
+        organizationId,
         host
       });
       const responseKey = request.method?.split('.')[0];
@@ -264,7 +264,7 @@ export function createCrudTool({ db, organization_id, host }) {
           const appResponse = await db.execute({
             method: 'db.object.read',
             array: 'apps',
-            organization_id,
+            organizationId,
             host,
             filter: {
               query: { uuid: app.uuid },

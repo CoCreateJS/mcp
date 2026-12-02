@@ -10,18 +10,18 @@ function getPath(value, pathname) {
 }
 
 function trusted(context, payload) {
-    const { organization_id: _organizationId, host: _host, apikey: _apikey, user_id: _userId, ...operation } = payload;
+    const { organizationId: _organizationId, host: _host, apikey: _apikey, userId: _userId, ...operation } = payload;
     return {
         ...operation,
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         host: context.host,
         apikey: context.apikey,
-        ...(context.user_id && { user_id: context.user_id })
+        ...(context.userId && { userId: context.userId })
     };
 }
 
 async function authorize(server, context, payload) {
-    return server.authorize.request(trusted(context, payload), context.user_id);
+    return server.authorize.request(trusted(context, payload), context.userId);
 }
 
 async function sendCrud(server, context, payload) {
@@ -30,7 +30,7 @@ async function sendCrud(server, context, payload) {
 }
 
 function isPlatform(server, context) {
-    return Boolean(server.organization_id && server.organization_id === context.organization_id);
+    return Boolean(server.organizationId && server.organizationId === context.organizationId);
 }
 
 function requirePlatform(server, context) {
@@ -205,7 +205,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
                     if (![...workerOperations, ...primaryOperations, 'restart'].includes(operation)) throw new Error(`Unsupported server control operation: ${operation}`);
                     if (workerOperations.has(operation) && args.worker == null) throw new Error(`worker is required for ${operation}.`);
                     if (operation === 'shed' && args.organizations === undefined) throw new Error('organizations is required for shed.');
-                    const payload = { method: operation, server: args.serverId, organization_id: context.organization_id };
+                    const payload = { method: operation, server: args.serverId, organizationId: context.organizationId };
                     if (args.worker != null) payload.worker = args.worker;
                     if (operation === 'cordon' || operation === 'drain') payload.value = args.value !== false;
                     if (operation === 'shed') payload.organizations = args.organizations;

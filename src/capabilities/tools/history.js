@@ -12,7 +12,7 @@
  * @private
  * @environment server
  */
-export function createHistoryTool({ db, organization_id, host, conversation_id }) {
+export function createHistoryTool({ db, organizationId, host, conversation_id }) {
   return {
     name: 'search_conversation_history',
 
@@ -34,7 +34,7 @@ export function createHistoryTool({ db, organization_id, host, conversation_id }
       const response = await db.execute({
         method: 'db.object.read',
         array: 'ai-messages',
-        organization_id,
+        organizationId,
         host,
         filter: {
           query: filterQuery,

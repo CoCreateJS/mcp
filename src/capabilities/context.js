@@ -33,13 +33,13 @@ function resolveSource(source, filesByPath) {
     };
 }
 
-export async function loadDefaultInstructions({ db, organization_id, logger = console }) {
+export async function loadDefaultInstructions({ db, organizationId, logger = console }) {
     const defaultInstructions = new Map();
 
     const instructionsData = await db.execute({
         method: 'db.object.read',
         array: 'ai-instructions',
-        organization_id,
+        organizationId,
         filter: { query: { enabled: true }, limit: 100 }
     });
 
@@ -60,7 +60,7 @@ export async function loadDefaultInstructions({ db, organization_id, logger = co
             filesData = await db.execute({
                 method: 'db.object.read',
                 array: 'files',
-                organization_id,
+                organizationId,
                 filter: {
                     query: {
                         pathname: { $in: sourcePaths }

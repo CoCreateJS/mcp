@@ -69,20 +69,20 @@ const fixedToolConfigs = {
 };
 
 function trusted(context, payload) {
-    const { organization_id: _org, host: _host, apikey: _key, user_id: _user, ...operation } = payload;
+    const { organizationId: _org, host: _host, apikey: _key, userId: _user, ...operation } = payload;
     return {
         ...operation,
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         host: context.host,
         apikey: context.apikey,
-        ...(context.user_id && { user_id: context.user_id })
+        ...(context.userId && { userId: context.userId })
     };
 }
 
 function scopedServer(server, context) {
     const db = Object.create(server.db);
     db.execute = async payload => {
-        const authorized = await server.authorize.request(trusted(context, payload), context.user_id);
+        const authorized = await server.authorize.request(trusted(context, payload), context.userId);
         return server.db.execute(authorized);
     };
 
@@ -90,14 +90,14 @@ function scopedServer(server, context) {
     scoped.db = db;
     if (typeof server.send === 'function') {
         scoped.send = async payload => {
-            const authorized = await server.authorize.request(trusted(context, payload), context.user_id);
+            const authorized = await server.authorize.request(trusted(context, payload), context.userId);
             return server.send(authorized);
         };
     }
     if (server.api?.send) {
         const api = Object.create(server.api);
         api.send = async payload => {
-            const authorized = await server.authorize.request(trusted(context, payload), context.user_id);
+            const authorized = await server.authorize.request(trusted(context, payload), context.userId);
             return server.api.send(authorized);
         };
         scoped.api = api;
@@ -127,8 +127,8 @@ function makeTemplates(server, aiConfig, context, mcpPath) {
     };
 
     return [
-        createApiTool({ server: scoped, organization_id: context.organization_id, host: context.host }),
-        createSendTool({ server: scoped, organization_id: context.organization_id }),
+        createApiTool({ server: scoped, organizationId: context.organizationId, host: context.host }),
+        createSendTool({ server: scoped, organizationId: context.organizationId }),
         ...fileTools.tools,
         createSocketTool({ server: scoped }),
         createStorageTool({ server: scoped }),
@@ -169,7 +169,7 @@ function createInstructionTools(server) {
             authorize: async (input, context) => {
                 const query = { conversation_id: input.conversation_id };
                 if (input.query) query.content = { $regex: input.query.slice(0, 200).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-                return { method: 'db.object.read', array: 'ai-messages', filter: { query, key: { role: 1, content: 1 }, sort: [{ key: 'uuid', direction: -1 }], index: Math.max(Number(input.skip) || 0, 0), limit: Math.min(Math.max(Number(input.limit) || 12, 1), 20) }, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
+                return { method: 'db.object.read', array: 'ai-messages', filter: { query, key: { role: 1, content: 1 }, sort: [{ key: 'uuid', direction: -1 }], index: Math.max(Number(input.skip) || 0, 0), limit: Math.min(Math.max(Number(input.limit) || 12, 1), 20) }, organizationId: context.organizationId, host: context.host, apikey: context.apikey };
             },
             handler: async request => {
                 const response = await server.db.execute(request);
@@ -183,7 +183,7 @@ function createInstructionTools(server) {
             authorize: async (input, context) => ({
                 method: 'db.object.read', array: 'ai-instructions',
                 filter: { query: { enabled: true, ...(input.search && { name: { $regex: input.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }) }, key: { name: 1, description: 1, default: 1 }, limit: Math.min(Math.max(input.limit || 100, 1), 100) },
-                organization_id: context.organization_id, host: context.host, apikey: context.apikey
+                organizationId: context.organizationId, host: context.host, apikey: context.apikey
             }),
             handler: async request => {
                 const response = await server.db.execute(request);
@@ -197,7 +197,7 @@ function createInstructionTools(server) {
             authorize: async (input, context) => ({
                 method: 'db.object.read', array: 'ai-instructions',
                 filter: { query: { name: input.name, enabled: true }, limit: 1 },
-                organization_id: context.organization_id, host: context.host, apikey: context.apikey
+                organizationId: context.organizationId, host: context.host, apikey: context.apikey
             }),
             handler: async (request, context) => {
                 const response = await server.db.execute(request);
@@ -210,7 +210,7 @@ function createInstructionTools(server) {
                     const fileRequest = await server.authorize.request(trusted(context, {
                         method: 'db.object.read', array: 'files',
                         filter: { query: { $or: [{ pathname }, { path: pathname }] }, key: { name: 1, pathname: 1, path: 1, src: 1, content: 1, 'content-type': 1, updated: 1 }, limit: 1 }
-                    }), context.user_id);
+                    }), context.userId);
                     const file = (await server.db.execute(fileRequest))?.object?.[0];
                     sources.push(file
                         ? { ...source, name: source.name ?? file.name, pathname: file.pathname ?? file.path ?? pathname, content: file.src ?? file.content ?? '', contentType: file['content-type'], updated: file.updated, found: true }
@@ -228,7 +228,7 @@ function createCredentialDescriptionTool(server, aiConfig) {
         name: 'describe_api_credentials',
         description: 'Describe which credential fields a configured AI provider API profile requires. Never returns credential values.',
         inputSchema: { type: 'object', properties: { api: { type: 'string' } }, required: ['api'], additionalProperties: false },
-        authorize: async (input, context) => ({ method: 'db.object.read', array: 'apis', filter: { query: { name: input.api }, limit: 1 }, organization_id: context.organization_id, host: context.host, apikey: context.apikey }),
+        authorize: async (input, context) => ({ method: 'db.object.read', array: 'apis', filter: { query: { name: input.api }, limit: 1 }, organizationId: context.organizationId, host: context.host, apikey: context.apikey }),
         handler: async (request) => {
             const profile = (await server.db.execute(request))?.object?.[0];
             if (!profile?.uuid) return { error: `No API configuration named "${request.filter.query.name}" was found.` };
@@ -259,7 +259,7 @@ function createRenderCrudTool(server) {
             ...(input.database !== undefined && { database: input.database }),
             filter: { query: documentSelector(input.object), key: { uuid: 1 }, limit: 1 },
             mcpView: { key: input.key, language: input.language, display: input.display },
-            organization_id: context.organization_id, host: context.host, apikey: context.apikey
+            organizationId: context.organizationId, host: context.host, apikey: context.apikey
         }),
         handler: async (request, context) => {
             const { mcpView, ...crudRequest } = request;
@@ -268,7 +268,7 @@ function createRenderCrudTool(server) {
             const appRequest = await server.authorize.request(trusted(context, {
                 method: 'db.object.read', array: 'apps',
                 filter: { query: { array: request.array }, key: { uuid: 1, path: 1, array: 1 }, limit: 20 }
-            }), context.user_id);
+            }), context.userId);
             const app = (await server.db.execute(appRequest))?.object?.find(item =>
                 (Array.isArray(item.array) ? item.array : [item.array]).includes(request.array));
             return { reference: {
@@ -287,7 +287,7 @@ export function createPortedRegistry(server, aiConfig, context, { mcpPath = '/mc
     const definitions = new Map();
     const toolContext = {
         ...context,
-        storageTarget: projectStorageTarget(server, context.organization_id, undefined, aiConfig.defaultStorageTarget || 'virtual'),
+        storageTarget: projectStorageTarget(server, context.organizationId, undefined, aiConfig.defaultStorageTarget || 'virtual'),
         confirmLocalWrite: context.confirmLocalWrite === true
     };
     const templates = makeTemplates(server, aiConfig, toolContext, mcpPath);
@@ -305,7 +305,7 @@ export function createPortedRegistry(server, aiConfig, context, { mcpPath = '/mc
         if (configured[name] === false) continue;
         const config = configured[name] ?? fixedToolConfigs[name];
         if (!config) continue;
-        if (!isToolAvailable(server, context.organization_id, name)) continue;
+        if (!isToolAvailable(server, context.organizationId, name)) continue;
         definitions.set(name, supported({
             ...placeholder,
             authorize: placeholder.authorize || ((input) => methodForTool(name, input)),
