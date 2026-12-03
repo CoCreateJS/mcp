@@ -64,7 +64,7 @@ export function createCocTool({
 
     while (true) {
       const response = await db.execute({
-        method: 'db.object.read',
+        execute: 'db.object.read',
         array: 'files',
         organizationId: context.organizationId,
         host: context.host,
@@ -168,7 +168,7 @@ export function createCocTool({
           const pathname = normalizeVirtualPath(target);
           const content = await fs.readFile(fullPath, 'utf8');
           const existing = await db.execute({
-            method: 'db.object.read',
+            execute: 'db.object.read',
             array: 'files',
             organizationId: context.organizationId,
             host: context.host,
@@ -186,7 +186,7 @@ export function createCocTool({
             public: record?.public ?? 'true'
           };
           await db.execute({
-            method: record?.uuid ? 'db.object.update' : 'db.object.create',
+            execute: record?.uuid ? 'db.object.update' : 'db.object.create',
             array: 'files',
             organizationId: context.organizationId,
             host: context.host,

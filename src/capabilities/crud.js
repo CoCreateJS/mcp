@@ -28,7 +28,7 @@ export function createMcpCrudTool(server) {
 
     const readApps = async (context, query, limit = 10) => {
         const request = await server.authorize.request({
-            method: 'db.object.read', array: 'apps',
+            execute: 'db.object.read', array: 'apps',
             organizationId: context.organizationId,
             host: context.host,
             apikey: context.apikey,
@@ -74,7 +74,7 @@ export function createMcpCrudTool(server) {
 
     const normalizeRequest = async (input, context) => {
         if (!input || typeof input !== 'object' || Array.isArray(input) ||
-            !/^(storage|database|array|index|object)\.(create|read|update|delete)$/.test(input.method || '')) {
+            !/^db\.(storage|database|array|index|object)\.(create|read|update|delete)$/.test(input.execute || '')) {
             throw new Error('CRUD accepts CoCreate storage, database, array, index, and object CRUD methods.');
         }
         const { fields, limit, projection, query, skip, sort, ...request } = input;
@@ -84,13 +84,13 @@ export function createMcpCrudTool(server) {
         }
 
         let app;
-        if (/^object\./.test(request.method) && typeof request.array === 'string' && request.array !== 'apps') {
+        if (/^db\.object\./.test(request.execute) && typeof request.array === 'string' && request.array !== 'apps') {
             app = activeAppsByArray.get(normalizeName(request.array)) || await resolveApp(request.array, context);
             if (app?.array) {
                 const requestedArray = request.array;
                 request.array = Array.isArray(app.array) ? app.array[0] : app.array;
                 request.app_id = app.uuid;
-                if (app.filter?.query && request.method === 'db.object.create') {
+                if (app.filter?.query && request.execute === 'db.object.create') {
                     const defaults = Object.fromEntries(Object.entries(app.filter.query)
                         .filter(([, value]) => value === null || ['string', 'number', 'boolean'].includes(typeof value)));
                     request.object = (Array.isArray(request.object) ? request.object : [request.object])
@@ -125,7 +125,7 @@ export function createMcpCrudTool(server) {
         if (Object.keys(filter).length) request.filter = filter;
         else delete request.filter;
 
-        const writes = ['db.object.create', 'db.object.update'].includes(request.method);
+        const writes = ['db.object.create', 'db.object.update'].includes(request.execute);
         const records = Array.isArray(request.object) ? request.object : [request.object];
         if (writes && request.array === 'secrets') {
             throw new Error('External API credentials cannot be written to secrets.');
@@ -167,12 +167,12 @@ export function createMcpCrudTool(server) {
         inputSchema: {
             type: 'object',
             properties: {
-                method: { type: 'string', pattern: '^(storage|database|array|index|object)\\.(create|read|update|delete)$' },
+                execute: { type: 'string', pattern: '^db\\.(storage|database|array|index|object)\\.(create|read|update|delete)$' },
                 array: { description: 'CoCreate array name or an app name/singular name.' },
                 object: {}, filter: { type: 'object' }, storage: { type: 'string' }, database: { type: 'string' },
                 query: {}, fields: {}, projection: {}, limit: { type: 'integer' }, skip: { type: 'integer' }, sort: {}
             },
-            required: ['method'],
+            required: ['execute'],
             additionalProperties: true
         },
         authorize: async (input, context) => {
@@ -183,9 +183,9 @@ export function createMcpCrudTool(server) {
         handler: async (request, context) => {
             const { requestedArray, ...operation } = request;
             const response = await server.db.execute(operation);
-            const resultKey = operation.method.split('.')[0];
+            const resultKey = operation.execute.split('.')[1];
             const items = response?.[resultKey];
-            if (operation.method === 'db.object.read' && operation.array === 'apps' && Array.isArray(items)) {
+            if (operation.execute === 'db.object.read' && operation.array === 'apps' && Array.isArray(items)) {
                 for (const app of items) {
                     for (const name of [app.name, app.singularName]) if (name) appCache.set(normalizeName(name), app);
                     for (const array of Array.isArray(app.array) ? app.array : [app.array]) if (array) activeAppsByArray.set(normalizeName(array), app);
@@ -198,9 +198,9 @@ export function createMcpCrudTool(server) {
                 } catch { /* Object results remain usable if app metadata is not readable. */ }
             }
             const excluded = ['apps', 'apis', 'endpoints', 'webhooks', 'ai-instructions'];
-            const references = operation.method.startsWith('object.') && Array.isArray(items) && !excluded.includes(operation.array)
+            const references = operation.execute.startsWith('db.object.') && Array.isArray(items) && !excluded.includes(operation.array)
                 ? items.filter(item => item?.uuid).map(item => ({
-                    method: operation.method,
+                    execute: operation.execute,
                     filter: operation.filter || {},
                     ...(app?.uuid && { app_id: app.uuid }),
                     ...(app?.path && { app_path: app.path }),
@@ -240,7 +240,7 @@ export function createAppTools(server) {
                         { array: { $regex: exact, $options: 'i' } }
                     ];
                 }
-                return { method: 'db.object.read', array: 'apps', filter: { query: filter, limit: Math.min(Math.max(input.limit || 50, 1), 100) }, organizationId: context.organizationId, host: context.host, apikey: context.apikey };
+                return { execute: 'db.object.read', array: 'apps', filter: { query: filter, limit: Math.min(Math.max(input.limit || 50, 1), 100) }, organizationId: context.organizationId, host: context.host, apikey: context.apikey };
             },
             handler: async request => {
                 const response = await server.db.execute(request);

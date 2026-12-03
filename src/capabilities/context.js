@@ -37,7 +37,7 @@ export async function loadDefaultInstructions({ db, organizationId, logger = con
     const defaultInstructions = new Map();
 
     const instructionsData = await db.execute({
-        method: 'db.object.read',
+        execute: 'db.object.read',
         array: 'ai-instructions',
         organizationId,
         filter: { query: { enabled: true }, limit: 100 }
@@ -58,7 +58,7 @@ export async function loadDefaultInstructions({ db, organizationId, logger = con
     if (sourcePaths.length) {
         try {
             filesData = await db.execute({
-                method: 'db.object.read',
+                execute: 'db.object.read',
                 array: 'files',
                 organizationId,
                 filter: {

@@ -72,7 +72,7 @@ export function createFileTools({
 
     handler: async ({ filePath }, context) => {
       const result = await db.execute({
-        method: 'db.object.read',
+        execute: 'db.object.read',
         array: 'files',
         organizationId: context.organizationId,
         filter: {
@@ -112,7 +112,7 @@ export function createFileTools({
         : path.posix.basename(filePathname);
 
       const existing = await db.execute({
-        method: 'db.object.read',
+        execute: 'db.object.read',
         array: 'files',
         organizationId: context.organizationId,
         filter: {
@@ -126,7 +126,7 @@ export function createFileTools({
 
       if (existingFile && existingFile.uuid) {
         saveResult = await db.execute({
-          method: 'db.object.update',
+          execute: 'db.object.update',
           array: 'files',
           organizationId: context.organizationId,
           object: [{
@@ -143,7 +143,7 @@ export function createFileTools({
         });
       } else {
         saveResult = await db.execute({
-          method: 'db.object.create',
+          execute: 'db.object.create',
           array: 'files',
           organizationId: context.organizationId,
           object: [{
@@ -160,7 +160,7 @@ export function createFileTools({
       }
 
       await server.send({
-        method: 'ai.file.updated',
+        execute: 'ai.file.updated',
         organizationId: context.organizationId,
         userId: context.userId,
         clientId: context.clientId,
@@ -195,7 +195,7 @@ export function createFileTools({
 
     handler: async ({ prefix, limit = 200 }, context) => {
       const result = await db.execute({
-        method: 'db.object.read',
+        execute: 'db.object.read',
         array: 'files',
         organizationId: context.organizationId,
         filter: {
@@ -228,7 +228,7 @@ export function createFileTools({
     handler: async ({ filePath }, context) => {
       const pathname = normalizeVirtualPath(filePath);
       const existing = await db.execute({
-        method: 'db.object.read',
+        execute: 'db.object.read',
         array: 'files',
         organizationId: context.organizationId,
         filter: {
@@ -238,7 +238,7 @@ export function createFileTools({
       });
       const existingFile = existing.object?.[0] ?? null;
       const result = await db.execute({
-        method: 'db.object.delete',
+        execute: 'db.object.delete',
         array: 'files',
         organizationId: context.organizationId,
         filter: {
@@ -247,7 +247,7 @@ export function createFileTools({
       });
 
       await server.send({
-        method: 'ai.file.deleted',
+        execute: 'ai.file.deleted',
         organizationId: context.organizationId,
         userId: context.userId,
         clientId: context.clientId,

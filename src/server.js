@@ -96,7 +96,7 @@ async function normalizeAgentCall(server, message, context, options) {
 
     if (typeof server.workflow?.execute === 'function') {
         const workflowRequest = await server.authorize.request({
-            method: 'workflow.mcp',
+            execute: 'workflow.mcp',
             organizationId: context.organizationId,
             host: context.host,
             ...(context.userId && { userId: context.userId }),
@@ -238,7 +238,7 @@ export function init(server, options = {}) {
 
             if (context?.apikey) {
                 await server.authorize.request({
-                    method: 'mcp.connect',
+                    execute: 'mcp.connect',
                     organizationId: context.organizationId,
                     host: context.host,
                     apikey: context.apikey

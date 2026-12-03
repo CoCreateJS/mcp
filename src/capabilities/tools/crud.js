@@ -46,7 +46,7 @@ export function createCrudTool({ db, organizationId, host }) {
 
     const exact = `^${escapeRegExp(array)}$`;
     const response = await db.execute({
-      method: 'db.object.read',
+      execute: 'db.object.read',
       array: 'apps',
       organizationId,
       host,
@@ -85,7 +85,7 @@ export function createCrudTool({ db, organizationId, host }) {
       if (typeof organizationId !== 'string' || !organizationId.trim()) {
         return { success: false, error: 'An authenticated organizationId is required for CRUD.' };
       }
-      if (!/^(storage|database|array|index|object)\.(create|read|update|delete)$/.test(payload?.method ?? '')) {
+      if (!/^db\.(storage|database|array|index|object)\.(create|read|update|delete)$/.test(payload?.execute ?? '')) {
         return { success: false, error: 'The CRUD tool accepts only CRUD methods; use the scoped API tool for API calls.' };
       }
       const {
@@ -97,7 +97,7 @@ export function createCrudTool({ db, organizationId, host }) {
         sort,
         ...request
       } = payload;
-      if (/^object\.(create|read|update|delete)$/.test(request.method ?? '')) {
+      if (/^db\.object\.(create|read|update|delete)$/.test(request.execute ?? '')) {
         // A single logical target is equivalent whether supplied as a scalar or
         // a one-item array. Normalize it so app aliases such as Leads still
         // resolve to their physical array and discriminator.
@@ -111,7 +111,7 @@ export function createCrudTool({ db, organizationId, host }) {
           request.array = app.array;
           payload.array = app.array;
           payload.app_id = app.uuid;
-          if (app.filter?.query && request.method === 'db.object.create') {
+          if (app.filter?.query && request.execute === 'db.object.create') {
             const defaults = Object.fromEntries(
               Object.entries(app.filter.query).filter(([, value]) =>
                 value === null || ['string', 'number', 'boolean'].includes(typeof value)
@@ -149,7 +149,7 @@ export function createCrudTool({ db, organizationId, host }) {
           : requestedSort
       };
 
-      const isWrite = /^object\.(create|update)$/.test(request.method ?? '');
+      const isWrite = /^db\.object\.(create|update)$/.test(request.execute ?? '');
       const objects = Array.isArray(request.object) ? request.object : [request.object];
       const writesApiKey = objects.some((object) =>
         object && typeof object === 'object' &&
@@ -247,14 +247,14 @@ export function createCrudTool({ db, organizationId, host }) {
         organizationId,
         host
       });
-      const responseKey = request.method?.split('.')[0];
+      const responseKey = request.execute?.split('.')[1];
       const errors = Array.isArray(response?.error)
         ? response.error
         : response?.error ? [response.error] : [];
       const responseItems = responseKey ? response?.[responseKey] : undefined;
 
       if (
-        request.method === 'db.object.read' &&
+        request.execute === 'db.object.read' &&
         request.array === 'apps' &&
         Array.isArray(responseItems) &&
         responseItems.length === 1
@@ -262,7 +262,7 @@ export function createCrudTool({ db, organizationId, host }) {
         let [app] = responseItems;
         if (app?.uuid && (!Object.hasOwn(app, 'array') || !Object.hasOwn(app, 'filter'))) {
           const appResponse = await db.execute({
-            method: 'db.object.read',
+            execute: 'db.object.read',
             array: 'apps',
             organizationId,
             host,
