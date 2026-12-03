@@ -101,7 +101,7 @@ async function normalizeAgentCall(server, message, context, options) {
             host: context.host,
             ...(context.userId && { userId: context.userId }),
             ...(context.apikey && { apikey: context.apikey }),
-            mcp: [{ provider, request: message, callId }]
+            workflow: [{ provider, request: message, callId }]
         }, context.userId);
         normalized = await server.workflow.execute(workflowRequest, { send: false });
     } else {
