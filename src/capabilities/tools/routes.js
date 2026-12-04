@@ -16,7 +16,7 @@ export function createRouteTool({ server }) {
     name: 'manage_server_routes',
 
     handler: async ({ action, routePath, responseContent, contentType = 'text/plain' }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
 
       if (action === 'list') {

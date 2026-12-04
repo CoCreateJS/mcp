@@ -8,21 +8,21 @@ import { platformAccessError } from '../platform.js';
  *
  * @param {Object} options
  * @param {Object} options.server - CoCreateServer instance
- * @param {string} options.organization_id - Authenticated request organization
+ * @param {string} options.organizationId - Authenticated request organization
  * @returns {Object} Copilot tool definition for send_server_message
  * @private
  * @environment server
  */
-export function createSendTool({ server, organization_id }) {
+export function createSendTool({ server, organizationId }) {
   return {
     name: 'send_server_message',
 
     handler: async (payload) => {
-      const denied = platformAccessError(server, organization_id);
+      const denied = platformAccessError(server, organizationId);
       if (denied) return denied;
       const routedPayload = {
         ...payload,
-        organization_id
+        organizationId
       };
 
       await server.send(routedPayload);

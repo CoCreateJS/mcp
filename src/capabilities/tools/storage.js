@@ -12,7 +12,7 @@ export function createStorageTool({ server }) {
     name: 'manage_server_storage',
 
     handler: async ({ action, key, value }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
 
       switch (action) {

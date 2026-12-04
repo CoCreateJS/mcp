@@ -43,7 +43,7 @@ export function createCocTool({
   allowUnconfirmedLocalWrite
 }) {
   const workspaces = createWorkspaceResolver(server);
-  const crud = server.crud;
+  const db = server.db;
 
   async function downloadTarget(target, context, overwrite) {
     const pathname = normalizeVirtualPath(target);
@@ -63,16 +63,16 @@ export function createCocTool({
     let skipped = 0;
 
     while (true) {
-      const response = await crud.send({
-        method: 'object.read',
+      const response = await db.execute({
+        execute: 'db.object.read',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         host: context.host,
         filter: {
           query,
           sort: [
             { key: 'pathname', direction: 'asc' },
-            { key: '_id', direction: 'asc' }
+            { key: 'uuid', direction: 'asc' }
           ],
           index,
           limit: 1
@@ -86,7 +86,7 @@ export function createCocTool({
       if (!filePath) continue;
       const relativePath = filePath.replace(/^\/+/, '');
       const fullPath = await workspaces.resolvePath(
-        context.organization_id,
+        context.organizationId,
         relativePath,
         { forWrite: true }
       );
@@ -117,13 +117,13 @@ export function createCocTool({
     name: 'coc',
 
     handler: async ({ action, paths = [], site = false, overwrite = false }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       if (!allowLocalFileSystem) {
         return { success: false, error: 'Local file system access is disabled.' };
       }
 
-      const workspace = await workspaces.ensure(context.organization_id);
+      const workspace = await workspaces.ensure(context.organizationId);
       const targets = (Array.isArray(paths) ? paths : [paths]).filter(Boolean).map(String);
 
       if (action === 'download') {
@@ -162,21 +162,21 @@ export function createCocTool({
 
         const uploaded = [];
         for (const target of targets) {
-          const fullPath = await workspaces.resolvePath(context.organization_id, target);
+          const fullPath = await workspaces.resolvePath(context.organizationId, target);
           const stats = await fs.stat(fullPath);
           if (!stats.isFile()) throw new Error(`Upload target must be a file: ${target}`);
           const pathname = normalizeVirtualPath(target);
           const content = await fs.readFile(fullPath, 'utf8');
-          const existing = await crud.send({
-            method: 'object.read',
+          const existing = await db.execute({
+            execute: 'db.object.read',
             array: 'files',
-            organization_id: context.organization_id,
+            organizationId: context.organizationId,
             host: context.host,
             filter: { query: { pathname }, limit: 1 }
           });
           const record = existing?.object?.[0];
           const object = {
-            ...(record?._id && { _id: record._id }),
+            ...(record?.uuid && { uuid: record.uuid }),
             pathname,
             path: path.posix.dirname(pathname),
             directory: path.posix.basename(path.posix.dirname(pathname)),
@@ -185,10 +185,10 @@ export function createCocTool({
             'content-type': record?.['content-type'] ?? inferMimeType(pathname),
             public: record?.public ?? 'true'
           };
-          await crud.send({
-            method: record?._id ? 'object.update' : 'object.create',
+          await db.execute({
+            execute: record?.uuid ? 'db.object.update' : 'db.object.create',
             array: 'files',
-            organization_id: context.organization_id,
+            organizationId: context.organizationId,
             host: context.host,
             object: [object]
           });

@@ -12,7 +12,7 @@ export function createAutoscalerTool({ server }) {
     name: 'manage_server_autoscaler',
 
     handler: async ({ action, value }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
 
       switch (action) {

@@ -12,7 +12,7 @@
  * @private
  * @environment server
  */
-export function createHistoryTool({ crud, organization_id, host, conversation_id }) {
+export function createHistoryTool({ db, organizationId, host, conversation_id }) {
   return {
     name: 'search_conversation_history',
 
@@ -31,15 +31,15 @@ export function createHistoryTool({ crud, organization_id, host, conversation_id
         };
       }
 
-      const response = await crud.send({
-        method: 'object.read',
+      const response = await db.execute({
+        execute: 'db.object.read',
         array: 'ai-messages',
-        organization_id,
+        organizationId,
         host,
         filter: {
           query: filterQuery,
           key: { role: 1, content: 1 },
-          sort: [{ key: '_id', direction: -1 }],
+          sort: [{ key: 'uuid', direction: -1 }],
           index: safeSkip,
           limit: safeLimit
         }

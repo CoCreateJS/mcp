@@ -1,3 +1,4 @@
+import { serverQuery } from '@cocreate/utils';
 import { platformAccessError } from '../platform.js';
 
 /**
@@ -12,13 +13,13 @@ import { platformAccessError } from '../platform.js';
  * Factory creating the manage_server_cluster tool definition.
  *
  * @param {Object} options
- * @param {Object} options.server - Server context instance containing server.crud
+ * @param {Object} options.server - Server context instance containing server.db
  * @returns {Object} Copilot tool definition for manage_server_cluster
  * @private
  * @environment server
  */
 export function createServerClusterTool({ server }) {
-  const crud = server.crud;
+  const db = server.db;
 
   return {
     name: 'manage_server_cluster',
@@ -34,7 +35,7 @@ export function createServerClusterTool({ server }) {
       value,
       organizations
     }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
 
       switch (action) {
@@ -43,7 +44,7 @@ export function createServerClusterTool({ server }) {
               success: true,
               action: 'self',
               server: {
-                _id: server.id,
+                uuid: server.id,
                 host: server.host,
                 ip: server.ip,
                 isPrimary: server.isPrimary,
@@ -63,11 +64,11 @@ export function createServerClusterTool({ server }) {
               return { success: false, error: 'Either "serverId" or "host" is required for get action.' };
             }
 
-            const query = serverId ? { _id: serverId } : { host };
-            const response = await crud.send({
-              method: 'object.read',
+            const query = serverId ? serverQuery(serverId) : { host };
+            const response = await db.execute({
+              execute: 'db.object.read',
               array: 'servers',
-              organization_id: context.organization_id,
+              organizationId: context.organizationId,
               filter: { query, limit: 1 }
             });
 
@@ -77,10 +78,10 @@ export function createServerClusterTool({ server }) {
 
           case 'list': {
             const query = status ? { status } : {};
-            const response = await crud.send({
-              method: 'object.read',
+            const response = await db.execute({
+              execute: 'db.object.read',
               array: 'servers',
-              organization_id: context.organization_id,
+              organizationId: context.organizationId,
               filter: { query, limit }
             });
 
@@ -114,9 +115,9 @@ export function createServerClusterTool({ server }) {
             }
 
             const payload = {
-              method: operation,
+              execute: operation,
               server: serverId,
-              organization_id: context.organization_id
+              organizationId: context.organizationId
             };
 
             if (worker != null) payload.worker = worker;

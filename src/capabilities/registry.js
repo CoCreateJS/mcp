@@ -1,3 +1,4 @@
+import { documentSelector } from '@cocreate/utils';
 import { createApiTool } from './tools/api.js';
 import { createAutoscalerTool } from './tools/autoscaler.js';
 import { createCocTool } from './tools/coc.js';
@@ -68,35 +69,35 @@ const fixedToolConfigs = {
 };
 
 function trusted(context, payload) {
-    const { organization_id: _org, host: _host, apikey: _key, user_id: _user, ...operation } = payload;
+    const { organizationId: _org, host: _host, apikey: _key, userId: _user, ...operation } = payload;
     return {
         ...operation,
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         host: context.host,
         apikey: context.apikey,
-        ...(context.user_id && { user_id: context.user_id })
+        ...(context.userId && { userId: context.userId })
     };
 }
 
 function scopedServer(server, context) {
-    const crud = Object.create(server.crud);
-    crud.send = async payload => {
-        const authorized = await server.authorize.request(trusted(context, payload), context.user_id);
-        return server.crud.send(authorized);
+    const db = Object.create(server.db);
+    db.execute = async payload => {
+        const authorized = await server.authorize.request(trusted(context, payload), context.userId);
+        return server.db.execute(authorized);
     };
 
     const scoped = Object.create(server);
-    scoped.crud = crud;
+    scoped.db = db;
     if (typeof server.send === 'function') {
         scoped.send = async payload => {
-            const authorized = await server.authorize.request(trusted(context, payload), context.user_id);
+            const authorized = await server.authorize.request(trusted(context, payload), context.userId);
             return server.send(authorized);
         };
     }
     if (server.api?.send) {
         const api = Object.create(server.api);
         api.send = async payload => {
-            const authorized = await server.authorize.request(trusted(context, payload), context.user_id);
+            const authorized = await server.authorize.request(trusted(context, payload), context.userId);
             return server.api.send(authorized);
         };
         scoped.api = api;
@@ -113,7 +114,7 @@ function makeTemplates(server, aiConfig, context, mcpPath) {
     };
     const fileTools = createFileTools({
         ...settings,
-        crud: scoped.crud,
+        db: scoped.db,
         defaultStorageTarget: aiConfig.defaultStorageTarget || 'virtual'
     });
     const routesTool = createRouteTool({ server: scoped });
@@ -126,8 +127,8 @@ function makeTemplates(server, aiConfig, context, mcpPath) {
     };
 
     return [
-        createApiTool({ server: scoped, organization_id: context.organization_id, host: context.host }),
-        createSendTool({ server: scoped, organization_id: context.organization_id }),
+        createApiTool({ server: scoped, organizationId: context.organizationId, host: context.host }),
+        createSendTool({ server: scoped, organizationId: context.organizationId }),
         ...fileTools.tools,
         createSocketTool({ server: scoped }),
         createStorageTool({ server: scoped }),
@@ -148,15 +149,15 @@ function makeTemplates(server, aiConfig, context, mcpPath) {
 function methodForTool(name, input) {
     if (name === 'execute_server_api') return input;
     if (name === 'send_socket_message') {
-        if (typeof input.data?.method !== 'string') throw new Error('data.method is required.');
+        if (typeof input.data?.execute !== 'string') throw new Error('data.execute is required.');
         return { ...input.data, clientId: input.clientId, broadcast: input.broadcast };
     }
     if (name === 'send_server_message') {
-        if (typeof input.method !== 'string') throw new Error('method is required.');
+        if (typeof input.execute !== 'string') throw new Error('execute is required.');
         return input;
     }
     const action = typeof input.action === 'string' ? input.action : 'execute';
-    return { ...input, method: `mcp.${name}.${action}` };
+    return { ...input, execute: `mcp.${name}.${action}` };
 }
 
 function createInstructionTools(server) {
@@ -168,10 +169,10 @@ function createInstructionTools(server) {
             authorize: async (input, context) => {
                 const query = { conversation_id: input.conversation_id };
                 if (input.query) query.content = { $regex: input.query.slice(0, 200).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-                return { method: 'object.read', array: 'ai-messages', filter: { query, key: { role: 1, content: 1 }, sort: [{ key: '_id', direction: -1 }], index: Math.max(Number(input.skip) || 0, 0), limit: Math.min(Math.max(Number(input.limit) || 12, 1), 20) }, organization_id: context.organization_id, host: context.host, apikey: context.apikey };
+                return { execute: 'db.object.read', array: 'ai-messages', filter: { query, key: { role: 1, content: 1 }, sort: [{ key: 'uuid', direction: -1 }], index: Math.max(Number(input.skip) || 0, 0), limit: Math.min(Math.max(Number(input.limit) || 12, 1), 20) }, organizationId: context.organizationId, host: context.host, apikey: context.apikey };
             },
             handler: async request => {
-                const response = await server.crud.send(request);
+                const response = await server.db.execute(request);
                 return { messages: (response?.object ?? []).reverse().map(({ role, content }) => ({ role, content })), count: response?.filter?.count };
             }
         },
@@ -180,12 +181,12 @@ function createInstructionTools(server) {
             description: 'List enabled CoCreate AI instruction names and descriptions. Use get_ai_instructions to fetch the relevant guidance and sources.',
             inputSchema: { type: 'object', properties: { search: { type: 'string' }, limit: { type: 'integer' } }, additionalProperties: false },
             authorize: async (input, context) => ({
-                method: 'object.read', array: 'ai-instructions',
+                execute: 'db.object.read', array: 'ai-instructions',
                 filter: { query: { enabled: true, ...(input.search && { name: { $regex: input.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }) }, key: { name: 1, description: 1, default: 1 }, limit: Math.min(Math.max(input.limit || 100, 1), 100) },
-                organization_id: context.organization_id, host: context.host, apikey: context.apikey
+                organizationId: context.organizationId, host: context.host, apikey: context.apikey
             }),
             handler: async request => {
-                const response = await server.crud.send(request);
+                const response = await server.db.execute(request);
                 return { instructions: (response?.object ?? []).map(({ name, description, default: isDefault }) => ({ name, description, default: isDefault === true })) };
             }
         },
@@ -194,12 +195,12 @@ function createInstructionTools(server) {
             description: 'Fetch named CoCreate operating instructions, examples, and the content of referenced source files.',
             inputSchema: fixedToolConfigs.get_ai_instructions.parameters,
             authorize: async (input, context) => ({
-                method: 'object.read', array: 'ai-instructions',
+                execute: 'db.object.read', array: 'ai-instructions',
                 filter: { query: { name: input.name, enabled: true }, limit: 1 },
-                organization_id: context.organization_id, host: context.host, apikey: context.apikey
+                organizationId: context.organizationId, host: context.host, apikey: context.apikey
             }),
             handler: async (request, context) => {
-                const response = await server.crud.send(request);
+                const response = await server.db.execute(request);
                 const instruction = response?.object?.[0];
                 if (!instruction) return { error: `No AI instructions found with name "${request.filter.query.name}".` };
                 const sources = [];
@@ -207,10 +208,10 @@ function createInstructionTools(server) {
                     const pathname = source.pathname ?? source.path;
                     if (!pathname) { sources.push({ ...source, found: false }); continue; }
                     const fileRequest = await server.authorize.request(trusted(context, {
-                        method: 'object.read', array: 'files',
+                        execute: 'db.object.read', array: 'files',
                         filter: { query: { $or: [{ pathname }, { path: pathname }] }, key: { name: 1, pathname: 1, path: 1, src: 1, content: 1, 'content-type': 1, updated: 1 }, limit: 1 }
-                    }), context.user_id);
-                    const file = (await server.crud.send(fileRequest))?.object?.[0];
+                    }), context.userId);
+                    const file = (await server.db.execute(fileRequest))?.object?.[0];
                     sources.push(file
                         ? { ...source, name: source.name ?? file.name, pathname: file.pathname ?? file.path ?? pathname, content: file.src ?? file.content ?? '', contentType: file['content-type'], updated: file.updated, found: true }
                         : { ...source, pathname, found: false });
@@ -227,10 +228,10 @@ function createCredentialDescriptionTool(server, aiConfig) {
         name: 'describe_api_credentials',
         description: 'Describe which credential fields a configured AI provider API profile requires. Never returns credential values.',
         inputSchema: { type: 'object', properties: { api: { type: 'string' } }, required: ['api'], additionalProperties: false },
-        authorize: async (input, context) => ({ method: 'object.read', array: 'apis', filter: { query: { name: input.api }, limit: 1 }, organization_id: context.organization_id, host: context.host, apikey: context.apikey }),
+        authorize: async (input, context) => ({ execute: 'db.object.read', array: 'apis', filter: { query: { name: input.api }, limit: 1 }, organizationId: context.organizationId, host: context.host, apikey: context.apikey }),
         handler: async (request) => {
-            const profile = (await server.crud.send(request))?.object?.[0];
-            if (!profile?._id) return { error: `No API configuration named "${request.filter.query.name}" was found.` };
+            const profile = (await server.db.execute(request))?.object?.[0];
+            if (!profile?.uuid) return { error: `No API configuration named "${request.filter.query.name}" was found.` };
             const match = Object.entries(aiConfig.providers).find(([providerId, config]) =>
                 providerId === request.filter.query.name || config?.api === request.filter.query.name
             );
@@ -253,28 +254,28 @@ function createRenderCrudTool(server) {
         description: fixedToolConfigs.render_crud.description,
         inputSchema: fixedToolConfigs.render_crud.parameters,
         authorize: async (input, context) => ({
-            method: 'object.read', array: input.array,
+            execute: 'db.object.read', array: input.array,
             ...(input.storage !== undefined && { storage: input.storage }),
             ...(input.database !== undefined && { database: input.database }),
-            filter: { query: { _id: input.object }, key: { _id: 1 }, limit: 1 },
+            filter: { query: documentSelector(input.object), key: { uuid: 1 }, limit: 1 },
             mcpView: { key: input.key, language: input.language, display: input.display },
-            organization_id: context.organization_id, host: context.host, apikey: context.apikey
+            organizationId: context.organizationId, host: context.host, apikey: context.apikey
         }),
         handler: async (request, context) => {
             const { mcpView, ...crudRequest } = request;
-            const record = (await server.crud.send(crudRequest))?.object?.[0];
-            if (!record?._id) throw new Error('The requested record could not be found.');
+            const record = (await server.db.execute(crudRequest))?.object?.[0];
+            if (!record?.uuid) throw new Error('The requested record could not be found.');
             const appRequest = await server.authorize.request(trusted(context, {
-                method: 'object.read', array: 'apps',
-                filter: { query: { array: request.array }, key: { _id: 1, path: 1, array: 1 }, limit: 20 }
-            }), context.user_id);
-            const app = (await server.crud.send(appRequest))?.object?.find(item =>
+                execute: 'db.object.read', array: 'apps',
+                filter: { query: { array: request.array }, key: { uuid: 1, path: 1, array: 1 }, limit: 20 }
+            }), context.userId);
+            const app = (await server.db.execute(appRequest))?.object?.find(item =>
                 (Array.isArray(item.array) ? item.array : [item.array]).includes(request.array));
             return { reference: {
-                method: 'object.read', filter: {}, app_id: app?._id, app_path: app?.path,
+                execute: 'db.object.read', filter: {}, app_id: app?.uuid, app_path: app?.path,
                 ...(request.storage !== undefined && { storage: request.storage }),
                 ...(request.database !== undefined && { database: request.database }),
-                array: request.array, object: record._id, key: mcpView?.key,
+                array: request.array, object: record.uuid, key: mcpView?.key,
                 language: mcpView?.language, display: mcpView?.display || 'details'
             } };
         }
@@ -286,7 +287,7 @@ export function createPortedRegistry(server, aiConfig, context, { mcpPath = '/mc
     const definitions = new Map();
     const toolContext = {
         ...context,
-        storageTarget: projectStorageTarget(server, context.organization_id, undefined, aiConfig.defaultStorageTarget || 'virtual'),
+        storageTarget: projectStorageTarget(server, context.organizationId, undefined, aiConfig.defaultStorageTarget || 'virtual'),
         confirmLocalWrite: context.confirmLocalWrite === true
     };
     const templates = makeTemplates(server, aiConfig, toolContext, mcpPath);
@@ -304,7 +305,7 @@ export function createPortedRegistry(server, aiConfig, context, { mcpPath = '/mc
         if (configured[name] === false) continue;
         const config = configured[name] ?? fixedToolConfigs[name];
         if (!config) continue;
-        if (!isToolAvailable(server, context.organization_id, name)) continue;
+        if (!isToolAvailable(server, context.organizationId, name)) continue;
         definitions.set(name, supported({
             ...placeholder,
             authorize: placeholder.authorize || ((input) => methodForTool(name, input)),

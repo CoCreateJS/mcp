@@ -60,23 +60,23 @@ export function createGitTool({
   const workspaces = createWorkspaceResolver(server);
   const mutationQueues = new Map();
 
-  const withMutationLock = async (organization_id, operation) => {
-    const previous = mutationQueues.get(organization_id) ?? Promise.resolve();
+  const withMutationLock = async (organizationId, operation) => {
+    const previous = mutationQueues.get(organizationId) ?? Promise.resolve();
     let release;
     const current = new Promise((resolve) => { release = resolve; });
-    mutationQueues.set(organization_id, current);
+    mutationQueues.set(organizationId, current);
     await previous.catch(() => {});
     try {
       return await operation();
     } finally {
       release();
-      if (mutationQueues.get(organization_id) === current) {
-        mutationQueues.delete(organization_id);
+      if (mutationQueues.get(organizationId) === current) {
+        mutationQueues.delete(organizationId);
       }
     }
   };
 
-  const validatePaths = (organization_id, values = []) => {
+  const validatePaths = (organizationId, values = []) => {
     const paths = (Array.isArray(values) ? values : [values])
       .filter((value) => value !== undefined && value !== null && value !== '')
       .map(String);
@@ -85,7 +85,7 @@ export function createGitTool({
       if (filePath.startsWith(':')) {
         throw new Error(`Git pathspec magic is not allowed: ${filePath}`);
       }
-      workspaces.resolve(organization_id, filePath);
+      workspaces.resolve(organizationId, filePath);
     }
     return paths;
   };
@@ -132,16 +132,16 @@ export function createGitTool({
     name: 'git_project',
 
     handler: async (payload = {}, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       if (!allowLocalFileSystem) {
         return { success: false, error: 'Organization workspace access is disabled.' };
       }
 
-      const workspace = await workspaces.ensure(context.organization_id);
+      const workspace = await workspaces.ensure(context.organizationId);
       await assertRepository(workspace);
       const action = payload.action;
-      const paths = validatePaths(context.organization_id, payload.paths);
+      const paths = validatePaths(context.organizationId, payload.paths);
 
       if (action === 'status') {
         const { stdout } = await runGit(workspace, [
@@ -205,7 +205,7 @@ export function createGitTool({
         if (denied) return denied;
         if (!paths.length) throw new Error('paths is required for a Git commit.');
         const message = validateMessage(payload.message);
-        return withMutationLock(context.organization_id, async () => {
+        return withMutationLock(context.organizationId, async () => {
           await runGit(workspace, ['add', '--', ...paths]);
           const staged = await runGit(
             workspace,
@@ -227,7 +227,7 @@ export function createGitTool({
         if (typeof payload.branch !== 'string' || !payload.branch) {
           throw new Error('branch is required.');
         }
-        return withMutationLock(context.organization_id, async () => {
+        return withMutationLock(context.organizationId, async () => {
           await runGit(workspace, ['check-ref-format', '--branch', payload.branch]);
           await runGit(workspace, ['branch', '--', payload.branch]);
           return { success: true, action, branch: payload.branch };
@@ -240,7 +240,7 @@ export function createGitTool({
         if (typeof payload.branch !== 'string' || !payload.branch) {
           throw new Error('branch is required.');
         }
-        return withMutationLock(context.organization_id, async () => {
+        return withMutationLock(context.organizationId, async () => {
           await runGit(workspace, ['check-ref-format', '--branch', payload.branch]);
           await runGit(workspace, ['switch', '--', payload.branch]);
           return { success: true, action, branch: payload.branch };
@@ -251,7 +251,7 @@ export function createGitTool({
         const denied = requireConfirmation(context, allowUnconfirmedLocalWrite, 'Git revert');
         if (denied) return denied;
         const revision = validateRevision(payload.revision);
-        return withMutationLock(context.organization_id, async () => {
+        return withMutationLock(context.organizationId, async () => {
           const status = await runGit(workspace, [
             'status', '--porcelain=v1', '--untracked-files=no'
           ]);

@@ -1,3 +1,4 @@
+import { documentSelector, serverQuery } from '@cocreate/utils';
 const object = (properties, required = []) => ({
     type: 'object', properties, required, additionalProperties: false
 });
@@ -9,27 +10,27 @@ function getPath(value, pathname) {
 }
 
 function trusted(context, payload) {
-    const { organization_id: _organizationId, host: _host, apikey: _apikey, user_id: _userId, ...operation } = payload;
+    const { organizationId: _organizationId, host: _host, apikey: _apikey, userId: _userId, ...operation } = payload;
     return {
         ...operation,
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         host: context.host,
         apikey: context.apikey,
-        ...(context.user_id && { user_id: context.user_id })
+        ...(context.userId && { userId: context.userId })
     };
 }
 
 async function authorize(server, context, payload) {
-    return server.authorize.request(trusted(context, payload), context.user_id);
+    return server.authorize.request(trusted(context, payload), context.userId);
 }
 
 async function sendCrud(server, context, payload) {
     const authorized = await authorize(server, context, payload);
-    return server.crud.send(authorized);
+    return server.db.execute(authorized);
 }
 
 function isPlatform(server, context) {
-    return Boolean(server.organization_id && server.organization_id === context.organization_id);
+    return Boolean(server.organizationId && server.organizationId === context.organizationId);
 }
 
 function requirePlatform(server, context) {
@@ -53,9 +54,11 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
     tools.push(tool(
         'execute_server_api',
         'Call a configured CoCreate API. The API method and endpoint permissions are checked for the authenticated CoCreate account or API key.',
-        { type: 'object', properties: { method: string, api: string, endpoint: string, url: string, data: {}, searchParams: {}, headers: {}, timeout: { type: 'number' } }, required: ['method'], additionalProperties: true },
+        { type: 'object', properties: { execute: string, method: string, endpoint: string, url: string, data: {}, searchParams: {}, headers: {}, timeout: { type: 'number' } }, required: ['execute'], additionalProperties: true },
         input => {
-            if (typeof input.method !== 'string' || !input.method.trim()) throw new Error('A configured API method is required.');
+            if (typeof input.execute !== 'string' || !input.execute.startsWith('api.') || !input.execute.slice(4).trim()) {
+                throw new Error("A configured API execute operation in the form 'api.<provider>' is required.");
+            }
             return input;
         },
         async (request, context) => {
@@ -66,17 +69,17 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
 
     tools.push(tool(
         'run_workflow',
-        'Run a named, configured CoCreate workflow. The workflow method must be authorized for the authenticated CoCreate account or API key.',
-        object({ method: string, data: {}, input: {} }, ['method']),
+        'Run a named, configured CoCreate workflow. The workflow execute operation must be authorized for the authenticated CoCreate account or API key.',
+        object({ execute: string, data: {}, input: {} }, ['execute']),
         input => {
-            if (typeof input.method !== 'string' || !/^workflow\.[A-Za-z0-9_-]+$/.test(input.method)) {
-                throw new Error('method must name a workflow, for example workflow.sendEmail.');
+            if (typeof input.execute !== 'string' || !/^workflow\.[A-Za-z0-9_-]+$/.test(input.execute)) {
+                throw new Error('execute must name a workflow, for example workflow.sendEmail.');
             }
             return input;
         },
         async (request, context) => {
-            if (typeof server.workflow?.run !== 'function') throw new Error('The CoCreate workflow service is not initialized.');
-            return server.workflow.run(trusted(context, request));
+            if (typeof server.workflow?.execute !== 'function') throw new Error('The CoCreate workflow service is not initialized.');
+            return server.workflow.execute(trusted(context, request));
         }
     ));
 
@@ -84,9 +87,9 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
         'get_ai_instructions',
         'Retrieve named CoCreate AI operating instructions with examples and referenced source files.',
         object({ name: string }, ['name']),
-        input => ({ method: 'object.read', array: 'ai-instructions', filter: { query: { name: input.name, enabled: true }, limit: 1 } }),
+        input => ({ execute: 'db.object.read', array: 'ai-instructions', filter: { query: { name: input.name, enabled: true }, limit: 1 } }),
         async (request, context) => {
-            const result = await server.crud.send(request);
+            const result = await server.db.execute(request);
             const instruction = result?.object?.[0];
             if (!instruction) return { error: `No AI instructions found with name "${request.filter.query.name}".` };
             const sources = [];
@@ -97,7 +100,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
                     continue;
                 }
                 const fileResponse = await sendCrud(server, context, {
-                    method: 'object.read', array: 'files',
+                    execute: 'db.object.read', array: 'files',
                     filter: { query: { $or: [{ pathname }, { path: pathname }] }, limit: 1 }
                 });
                 const file = fileResponse?.object?.[0];
@@ -120,18 +123,18 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
         'Resolve a CoCreate object reference returned by a previous read, including one selected field or full details.',
         object({ array: string, object: string, key: string, storage: string, database: string }, ['array', 'object']),
         input => ({
-            method: 'object.read', array: input.array,
+            execute: 'db.object.read', array: input.array,
             ...(input.storage !== undefined && { storage: input.storage }),
             ...(input.database !== undefined && { database: input.database }),
-            filter: { query: { _id: input.object }, ...(input.key ? { key: { [input.key]: 1, _id: 1 } } : {}), limit: 1 }
+            filter: { query: documentSelector(input.object), ...(input.key ? { key: { [input.key]: 1, uuid: 1 } } : {}), limit: 1 }
         }),
         async request => {
-            const result = await server.crud.send(request);
+            const result = await server.db.execute(request);
             const record = result?.object?.[0];
             if (!record) return { error: 'The referenced CoCreate object was not found.' };
             return request.filter.key && Object.keys(request.filter.key).length > 1
-                ? { array: request.array, object: record._id, key: Object.keys(request.filter.key).find(key => key !== '_id'), value: getPath(record, Object.keys(request.filter.key).find(key => key !== '_id')) }
-                : { array: request.array, object: record._id, details: record };
+                ? { array: request.array, object: record.uuid, key: Object.keys(request.filter.key).find(key => key !== 'uuid'), value: getPath(record, Object.keys(request.filter.key).find(key => key !== 'uuid')) }
+                : { array: request.array, object: record.uuid, details: record };
         }
     ));
 
@@ -140,7 +143,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
         'Send a CoCreate message to the authenticated client or an explicitly addressed client in this tenant.',
         object({ data: { type: 'object' }, clientId: string, broadcast: { type: 'boolean' } }, ['data']),
         input => {
-            if (typeof input.data?.method !== 'string' || !input.data.method.trim()) throw new Error('data.method is required so the message can be authorized.');
+            if (typeof input.data?.execute !== 'string' || !input.data.execute.trim()) throw new Error('data.execute is required so the message can be authorized.');
             return { ...input.data, clientId: input.clientId, broadcast: input.broadcast };
         },
         async (request, context) => {
@@ -155,7 +158,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
         name,
         `${description} Platform organization only.`,
         object({ service: { type: 'string', enum: [service] }, action: { type: 'string', enum: actions }, ...properties }, ['action']),
-        input => ({ method: `server.${service}.${input.action}`, service, action: input.action, ...input }),
+        input => ({ execute: `server.${service}.${input.action}`, service, action: input.action, ...input }),
         async (request, context) => {
             requirePlatform(server, context);
             const { service, action, ...args } = request;
@@ -189,11 +192,11 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
                 return action === 'getConfig' ? scaler.config : scaler[action](args.value);
     });
     serverTool('manage_server_cluster', 'cluster', 'Inspect server cluster state and members, or control a server or worker.', { serverId: string, host: string, status: string, limit: { type: 'integer' }, operation: string, worker: string, value: {}, organizations: {} }, ['self', 'get', 'list', 'control'], async (_service, action, args, context) => {
-                if (action === 'self') return { _id: server.id, host: server.host, ip: server.ip, isPrimary: server.isPrimary, isWorker: server.isWorker, workerId: server.workerId, totalWorkers: server.workers?.size, deployment: server.deployment };
+                if (action === 'self') return { uuid: server.id, host: server.host, ip: server.ip, isPrimary: server.isPrimary, isWorker: server.isWorker, workerId: server.workerId, totalWorkers: server.workers?.size, deployment: server.deployment };
                 if (action === 'list' || action === 'get') {
-                    const query = action === 'get' ? (args.serverId ? { _id: args.serverId } : { host: args.host }) : args.status ? { status: args.status } : {};
+                    const query = action === 'get' ? (args.serverId ? serverQuery(args.serverId) : { host: args.host }) : args.status ? { status: args.status } : {};
                     if (action === 'get' && !args.serverId && !args.host) throw new Error('serverId or host is required.');
-                    const response = await sendCrud(server, context, { method: 'object.read', array: 'servers', filter: { query, limit: Math.min(Math.max(Number(args.limit) || (action === 'get' ? 1 : 50), 1), 100) } });
+                    const response = await sendCrud(server, context, { execute: 'db.object.read', array: 'servers', filter: { query, limit: Math.min(Math.max(Number(args.limit) || (action === 'get' ? 1 : 50), 1), 100) } });
                     return action === 'get' ? response?.object?.[0] : response?.object ?? [];
                 }
                 if (action === 'control') {
@@ -204,7 +207,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
                     if (![...workerOperations, ...primaryOperations, 'restart'].includes(operation)) throw new Error(`Unsupported server control operation: ${operation}`);
                     if (workerOperations.has(operation) && args.worker == null) throw new Error(`worker is required for ${operation}.`);
                     if (operation === 'shed' && args.organizations === undefined) throw new Error('organizations is required for shed.');
-                    const payload = { method: operation, server: args.serverId, organization_id: context.organization_id };
+                    const payload = { execute: operation, server: args.serverId, organizationId: context.organizationId };
                     if (args.worker != null) payload.worker = args.worker;
                     if (operation === 'cordon' || operation === 'drain') payload.value = args.value !== false;
                     if (operation === 'shed') payload.organizations = args.organizations;

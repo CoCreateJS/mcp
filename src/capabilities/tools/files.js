@@ -8,7 +8,7 @@ import { platformAccessError, projectStorageTarget } from '../platform.js';
  *
  * @param {Object} options
  * @param {Object} options.server - Server context instance
- * @param {Object} options.crud - CoCreate CRUD service
+ * @param {Object} options.db - CoCreate CRUD service
  * @param {string} options.defaultStorageTarget - Default virtual or local target
  * @param {boolean} options.allowLocalFileSystem - Flag indicating whether local disk writes are enabled
  * @returns {Array<Object>} Array of tool definitions for copilot file actions
@@ -17,7 +17,7 @@ import { platformAccessError, projectStorageTarget } from '../platform.js';
  */
 export function createFileTools({
   server,
-  crud,
+  db,
   defaultStorageTarget,
   allowLocalFileSystem,
   allowUnconfirmedLocalWrite
@@ -50,19 +50,19 @@ export function createFileTools({
     };
   };
   const resolveLocalPath = (filePath, context, options) =>
-    workspaces.resolvePath(context?.organization_id, filePath, options);
+    workspaces.resolvePath(context?.organizationId, filePath, options);
 
   const requestServerFileTool = {
     name: 'request_server_file',
 
     handler: async ({ path: pathname }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       return files.resolveFile({
         pathname,
         hostname: context.host,
-        organizationId: context.organization_id,
-        crud
+        organizationId: context.organizationId,
+        db
       });
     }
   };
@@ -71,10 +71,10 @@ export function createFileTools({
     name: 'read_virtual_file',
 
     handler: async ({ filePath }, context) => {
-      const result = await crud.send({
-        method: 'object.read',
+      const result = await db.execute({
+        execute: 'db.object.read',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         filter: {
           query: virtualPathQuery(filePath),
           limit: 1
@@ -93,7 +93,7 @@ export function createFileTools({
         metadata: file.metadata,
         reference: {
           array: 'files',
-          object: file._id,
+          object: file.uuid,
           key: file.src !== undefined ? 'src' : 'content'
         }
       };
@@ -111,10 +111,10 @@ export function createFileTools({
         ? '/'
         : path.posix.basename(filePathname);
 
-      const existing = await crud.send({
-        method: 'object.read',
+      const existing = await db.execute({
+        execute: 'db.object.read',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         filter: {
           query: virtualPathQuery(filePath),
           limit: 1
@@ -124,13 +124,13 @@ export function createFileTools({
       const existingFile = existing.object[0];
       let saveResult;
 
-      if (existingFile && existingFile._id) {
-        saveResult = await crud.send({
-          method: 'object.update',
+      if (existingFile && existingFile.uuid) {
+        saveResult = await db.execute({
+          execute: 'db.object.update',
           array: 'files',
-          organization_id: context.organization_id,
+          organizationId: context.organizationId,
           object: [{
-            _id: existingFile._id,
+            uuid: existingFile.uuid,
             host: ['*'],
             directory,
             path: filePathname,
@@ -142,10 +142,10 @@ export function createFileTools({
           }]
         });
       } else {
-        saveResult = await crud.send({
-          method: 'object.create',
+        saveResult = await db.execute({
+          execute: 'db.object.create',
           array: 'files',
-          organization_id: context.organization_id,
+          organizationId: context.organizationId,
           object: [{
             host: ['*'],
             directory,
@@ -160,9 +160,9 @@ export function createFileTools({
       }
 
       await server.send({
-        method: 'ai.file.updated',
-        organization_id: context.organization_id,
-        user_id: context.user_id,
+        execute: 'ai.file.updated',
+        organizationId: context.organizationId,
+        userId: context.userId,
         clientId: context.clientId,
         broadcast: false,
         log: false,
@@ -194,10 +194,10 @@ export function createFileTools({
     name: 'list_virtual_files',
 
     handler: async ({ prefix, limit = 200 }, context) => {
-      const result = await crud.send({
-        method: 'object.read',
+      const result = await db.execute({
+        execute: 'db.object.read',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         filter: {
           query: {},
           limit
@@ -227,29 +227,29 @@ export function createFileTools({
 
     handler: async ({ filePath }, context) => {
       const pathname = normalizeVirtualPath(filePath);
-      const existing = await crud.send({
-        method: 'object.read',
+      const existing = await db.execute({
+        execute: 'db.object.read',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         filter: {
           query: virtualPathQuery(filePath),
           limit: 1
         }
       });
       const existingFile = existing.object?.[0] ?? null;
-      const result = await crud.send({
-        method: 'object.delete',
+      const result = await db.execute({
+        execute: 'db.object.delete',
         array: 'files',
-        organization_id: context.organization_id,
+        organizationId: context.organizationId,
         filter: {
           query: virtualPathQuery(filePath)
         }
       });
 
       await server.send({
-        method: 'ai.file.deleted',
-        organization_id: context.organization_id,
-        user_id: context.user_id,
+        execute: 'ai.file.deleted',
+        organizationId: context.organizationId,
+        userId: context.userId,
         clientId: context.clientId,
         broadcast: false,
         log: false,
@@ -274,7 +274,7 @@ export function createFileTools({
     name: 'read_local_file',
 
     handler: async ({ filePath, startLine = 1, endLine }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       if (!allowLocalFileSystem) {
         return { success: false, error: 'Local file system access is disabled.' };
@@ -305,7 +305,7 @@ export function createFileTools({
     name: 'edit_local_file',
 
     handler: async ({ filePath, oldText, newText }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       if (!allowLocalFileSystem) {
         return { success: false, error: 'Local file system access is disabled.' };
@@ -350,7 +350,7 @@ export function createFileTools({
     name: 'write_local_file',
 
     handler: async ({ filePath, content }, context = {}) => {
-      const denied = platformAccessError(server, context?.organization_id);
+      const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
       if (!allowLocalFileSystem) {
         return { success: false, error: 'Local file system access is disabled.' };
@@ -373,7 +373,7 @@ export function createFileTools({
     name: 'read_project_file',
 
     handler: async ({ filePath, target = 'auto', startLine, endLine }, context = {}) => {
-      const selected = projectStorageTarget(server, context?.organization_id,
+      const selected = projectStorageTarget(server, context?.organizationId,
         target === 'auto' ? context?.storageTarget : target, defaultStorageTarget);
 
       if (target === 'local' && !allowLocalFileSystem) {
@@ -395,7 +395,7 @@ export function createFileTools({
     name: 'write_project_file',
 
     handler: async ({ filePath, content, mimeType, target = 'auto' }, context = {}) => {
-      const selected = projectStorageTarget(server, context?.organization_id,
+      const selected = projectStorageTarget(server, context?.organizationId,
         target === 'auto' ? context?.storageTarget : target, defaultStorageTarget);
 
       if (target === 'local' && !allowLocalFileSystem) {

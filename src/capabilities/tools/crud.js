@@ -12,14 +12,14 @@
  * always written after the model-provided payload so it cannot be overridden.
  *
  * @param {Object} options
- * @param {Object} options.crud - CoCreate CRUD service
- * @param {string} options.organization_id - Authenticated tenant organization
+ * @param {Object} options.db - CoCreate CRUD service
+ * @param {string} options.organizationId - Authenticated tenant organization
  * @param {string} [options.host] - Authenticated request host
- * @returns {Object} Copilot tool definition for crud
+ * @returns {Object} Copilot tool definition for db
  * @private
  * @environment server
  */
-export function createCrudTool({ crud, organization_id, host }) {
+export function createCrudTool({ db, organizationId, host }) {
   const appResolutions = new Map();
   const activeAppsByArray = new Map();
   const normalizeResourceName = (value) => String(value || '')
@@ -45,10 +45,10 @@ export function createCrudTool({ crud, organization_id, host }) {
     if (appResolutions.has(normalized)) return appResolutions.get(normalized);
 
     const exact = `^${escapeRegExp(array)}$`;
-    const response = await crud.send({
-      method: 'object.read',
+    const response = await db.execute({
+      execute: 'db.object.read',
       array: 'apps',
-      organization_id,
+      organizationId,
       host,
       filter: {
         query: {
@@ -58,7 +58,7 @@ export function createCrudTool({ crud, organization_id, host }) {
           ]
         },
         key: {
-          _id: 1,
+          uuid: 1,
           name: 1,
           singularName: 1,
           array: 1,
@@ -82,10 +82,10 @@ export function createCrudTool({ crud, organization_id, host }) {
     name: 'crud',
 
     handler: async (payload) => {
-      if (typeof organization_id !== 'string' || !organization_id.trim()) {
-        return { success: false, error: 'An authenticated organization_id is required for CRUD.' };
+      if (typeof organizationId !== 'string' || !organizationId.trim()) {
+        return { success: false, error: 'An authenticated organizationId is required for CRUD.' };
       }
-      if (!/^(storage|database|array|index|object)\.(create|read|update|delete)$/.test(payload?.method ?? '')) {
+      if (!/^db\.(storage|database|array|index|object)\.(create|read|update|delete)$/.test(payload?.execute ?? '')) {
         return { success: false, error: 'The CRUD tool accepts only CRUD methods; use the scoped API tool for API calls.' };
       }
       const {
@@ -97,7 +97,7 @@ export function createCrudTool({ crud, organization_id, host }) {
         sort,
         ...request
       } = payload;
-      if (/^object\.(create|read|update|delete)$/.test(request.method ?? '')) {
+      if (/^db\.object\.(create|read|update|delete)$/.test(request.execute ?? '')) {
         // A single logical target is equivalent whether supplied as a scalar or
         // a one-item array. Normalize it so app aliases such as Leads still
         // resolve to their physical array and discriminator.
@@ -110,8 +110,8 @@ export function createCrudTool({ crud, organization_id, host }) {
         if (app?.array) {
           request.array = app.array;
           payload.array = app.array;
-          payload.app_id = app._id;
-          if (app.filter?.query && request.method === 'object.create') {
+          payload.app_id = app.uuid;
+          if (app.filter?.query && request.execute === 'db.object.create') {
             const defaults = Object.fromEntries(
               Object.entries(app.filter.query).filter(([, value]) =>
                 value === null || ['string', 'number', 'boolean'].includes(typeof value)
@@ -149,7 +149,7 @@ export function createCrudTool({ crud, organization_id, host }) {
           : requestedSort
       };
 
-      const isWrite = /^object\.(create|update)$/.test(request.method ?? '');
+      const isWrite = /^db\.object\.(create|update)$/.test(request.execute ?? '');
       const objects = Array.isArray(request.object) ? request.object : [request.object];
       const writesApiKey = objects.some((object) =>
         object && typeof object === 'object' &&
@@ -241,35 +241,35 @@ export function createCrudTool({ crud, organization_id, host }) {
       }
       if (filter.query) filter.query = normalizeQueryOperators(filter.query);
 
-      const response = await crud.send({
+      const response = await db.execute({
         ...request,
         ...(Object.keys(filter).length && { filter }),
-        organization_id,
+        organizationId,
         host
       });
-      const responseKey = request.method?.split('.')[0];
+      const responseKey = request.execute?.split('.')[1];
       const errors = Array.isArray(response?.error)
         ? response.error
         : response?.error ? [response.error] : [];
       const responseItems = responseKey ? response?.[responseKey] : undefined;
 
       if (
-        request.method === 'object.read' &&
+        request.execute === 'db.object.read' &&
         request.array === 'apps' &&
         Array.isArray(responseItems) &&
         responseItems.length === 1
       ) {
         let [app] = responseItems;
-        if (app?._id && (!Object.hasOwn(app, 'array') || !Object.hasOwn(app, 'filter'))) {
-          const appResponse = await crud.send({
-            method: 'object.read',
+        if (app?.uuid && (!Object.hasOwn(app, 'array') || !Object.hasOwn(app, 'filter'))) {
+          const appResponse = await db.execute({
+            execute: 'db.object.read',
             array: 'apps',
-            organization_id,
+            organizationId,
             host,
             filter: {
-              query: { _id: app._id },
+              query: { uuid: app.uuid },
               key: {
-                _id: 1,
+                uuid: 1,
                 name: 1,
                 singularName: 1,
                 array: 1,

@@ -33,13 +33,13 @@ function resolveSource(source, filesByPath) {
     };
 }
 
-export async function loadDefaultInstructions({ crud, organization_id, logger = console }) {
+export async function loadDefaultInstructions({ db, organizationId, logger = console }) {
     const defaultInstructions = new Map();
 
-    const instructionsData = await crud.send({
-        method: 'object.read',
+    const instructionsData = await db.execute({
+        execute: 'db.object.read',
         array: 'ai-instructions',
-        organization_id,
+        organizationId,
         filter: { query: { enabled: true }, limit: 100 }
     });
 
@@ -57,10 +57,10 @@ export async function loadDefaultInstructions({ crud, organization_id, logger = 
     let filesData = { object: [] };
     if (sourcePaths.length) {
         try {
-            filesData = await crud.send({
-                method: 'object.read',
+            filesData = await db.execute({
+                execute: 'db.object.read',
                 array: 'files',
-                organization_id,
+                organizationId,
                 filter: {
                     query: {
                         pathname: { $in: sourcePaths }

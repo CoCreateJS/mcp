@@ -1,4 +1,3 @@
-import config from '@cocreate/config';
 import { dotNotationToObject } from '@cocreate/utils';
 
 export const defaults = {
@@ -18,13 +17,10 @@ export const defaults = {
 
 export async function resolveAIConfig(server, options = {}) {
     const aiConfig = { ...defaults };
-    const localConfig = config.get('ai');
+    const localConfig = server.config.get('ai');
     if (localConfig) dotNotationToObject(localConfig, aiConfig);
 
-    const databaseConfig = await config.query({
-        type: 'ai',
-        organization_id: server.organization_id
-    }, server.crud);
+    const databaseConfig = await server.config.query('ai');
     dotNotationToObject(databaseConfig, aiConfig);
     dotNotationToObject(options, aiConfig);
 

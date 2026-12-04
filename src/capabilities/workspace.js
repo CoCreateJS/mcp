@@ -20,8 +20,8 @@ export function createWorkspaceResolver(server) {
     }
   };
 
-  const organizationRoot = (organization_id) => {
-    if (!isPlatformOrganization(server, organization_id)) {
+  const organizationRoot = (organizationId) => {
+    if (!isPlatformOrganization(server, organizationId)) {
       throw new Error('Local workspace access is restricted to the platform organization.');
     }
     const root = getRepositoryWorkspace(server);
@@ -29,8 +29,8 @@ export function createWorkspaceResolver(server) {
     return root;
   };
 
-  const resolve = (organization_id, filePath = '.') => {
-    const workspace = organizationRoot(organization_id);
+  const resolve = (organizationId, filePath = '.') => {
+    const workspace = organizationRoot(organizationId);
     if (typeof filePath !== 'string' || path.isAbsolute(filePath)) {
       throw new Error(`Local file path must be relative to the prepared repository workspace: ${filePath}`);
     }
@@ -43,16 +43,16 @@ export function createWorkspaceResolver(server) {
     return target;
   };
 
-  const ensure = async (organization_id) => {
-    const workspace = organizationRoot(organization_id);
+  const ensure = async (organizationId) => {
+    const workspace = organizationRoot(organizationId);
     if (!(await fs.stat(workspace)).isDirectory()) throw new Error('The prepared cluster checkout must be an existing directory.');
     // Cluster owns checkout creation. AI never invents an organization/sites root.
     return workspace;
   };
 
-  const resolvePath = async (organization_id, filePath = '.', { forWrite = false } = {}) => {
-    const workspace = await ensure(organization_id);
-    const target = resolve(organization_id, filePath);
+  const resolvePath = async (organizationId, filePath = '.', { forWrite = false } = {}) => {
+    const workspace = await ensure(organizationId);
+    const target = resolve(organizationId, filePath);
     const realWorkspace = await fs.realpath(workspace);
 
     if (!forWrite) {
@@ -89,12 +89,12 @@ export function createWorkspaceResolver(server) {
 }
 
 /** SDK state is internal; it never grants a tenant local file or command tools. */
-export async function createRuntimeDirectories(server, organization_id, { useRepository = false } = {}) {
-  if (typeof organization_id !== 'string' || !organization_id.trim()) {
-    throw new Error('An authenticated organization_id is required for an AI runtime.');
+export async function createRuntimeDirectories(server, organizationId, { useRepository = false } = {}) {
+  if (typeof organizationId !== 'string' || !organizationId.trim()) {
+    throw new Error('An authenticated organizationId is required for an AI runtime.');
   }
   if (useRepository) {
-    const workingDirectory = await createWorkspaceResolver(server).ensure(organization_id);
+    const workingDirectory = await createWorkspaceResolver(server).ensure(organizationId);
     const baseDirectory = path.join(path.dirname(workingDirectory), '.cocreate', 'ai', path.basename(workingDirectory));
     await fs.mkdir(baseDirectory, { recursive: true, mode: 0o700 });
     return { workingDirectory, baseDirectory, cleanup: async () => {} };

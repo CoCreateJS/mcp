@@ -12,33 +12,33 @@
  *
  * @param {Object} options
  * @param {Object} options.server - CoCreateServer instance
- * @param {string} options.organization_id - Authenticated request organization
+ * @param {string} options.organizationId - Authenticated request organization
  * @param {string} [options.host] - Authenticated request host
  * @returns {Object} API tool definition
  * @private
  * @environment server
  */
-export function createApiTool({ server, organization_id, host }) {
+export function createApiTool({ server, organizationId, host }) {
   return {
     name: 'execute_server_api',
 
     handler: async (input = {}) => {
-      if (typeof organization_id !== 'string' || !organization_id.trim()) {
-        return { success: false, error: 'An authenticated organization_id is required for API calls.' };
+      if (typeof organizationId !== 'string' || !organizationId.trim()) {
+        return { success: false, error: 'An authenticated organizationId is required for API calls.' };
       }
       const api = server.api;
       if (typeof api?.send !== 'function') {
         throw new Error('The CoCreate server API capability is not initialized.');
       }
       const {
-        organization_id: _ignoredOrganizationId,
+        organizationId: _ignoredOrganizationId,
         host: _ignoredHost,
         ...apiPayload
       } = input;
 
       return api.send({
         ...apiPayload,
-        organization_id,
+        organizationId,
         host
       });
     }
