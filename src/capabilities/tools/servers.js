@@ -44,7 +44,7 @@ export function createServerClusterTool({ server }) {
               success: true,
               action: 'self',
               server: {
-                uuid: server.documentUuid ?? server.id, server_id: server.id,
+                uuid: server.id,
                 host: server.host,
                 ip: server.ip,
                 isPrimary: server.isPrimary,

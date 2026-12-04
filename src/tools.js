@@ -192,7 +192,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
                 return action === 'getConfig' ? scaler.config : scaler[action](args.value);
     });
     serverTool('manage_server_cluster', 'cluster', 'Inspect server cluster state and members, or control a server or worker.', { serverId: string, host: string, status: string, limit: { type: 'integer' }, operation: string, worker: string, value: {}, organizations: {} }, ['self', 'get', 'list', 'control'], async (_service, action, args, context) => {
-                if (action === 'self') return { uuid: server.documentUuid ?? server.id, server_id: server.id, host: server.host, ip: server.ip, isPrimary: server.isPrimary, isWorker: server.isWorker, workerId: server.workerId, totalWorkers: server.workers?.size, deployment: server.deployment };
+                if (action === 'self') return { uuid: server.id, host: server.host, ip: server.ip, isPrimary: server.isPrimary, isWorker: server.isWorker, workerId: server.workerId, totalWorkers: server.workers?.size, deployment: server.deployment };
                 if (action === 'list' || action === 'get') {
                     const query = action === 'get' ? (args.serverId ? serverQuery(args.serverId) : { host: args.host }) : args.status ? { status: args.status } : {};
                     if (action === 'get' && !args.serverId && !args.host) throw new Error('serverId or host is required.');
