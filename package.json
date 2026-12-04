@@ -22,7 +22,7 @@
     "./server": "./src/server.js"
   },
   "dependencies": {
-    "@cocreate/utils": "^2.0.2"
+    "@cocreate/utils": "^2.0.3"
   },
   "scripts": {
     "test": "node --test"
