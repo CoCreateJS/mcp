@@ -101,21 +101,21 @@ async function normalizeAgentCall(server, message, context, options) {
             host: context.host,
             ...(context.userId && { userId: context.userId }),
             ...(context.apikey && { apikey: context.apikey }),
-            workflow: [{ provider, request: message, callId }]
+            mcp: [{ provider, request: message, callId }]
         }, context.userId);
         normalized = await server.workflow.execute(workflowRequest, { send: false });
     } else {
         // Keep compatibility with deployments before the mcp workflow is seeded.
         const { name, arguments: args = {} } = message.params || {};
         normalized = {
-            data: { agent: { calls: [{ id: callId, name, arguments: args }] } }
+            mcp: { agent: { calls: [{ id: callId, name, arguments: args }] } }
         };
     }
 
     if (normalized?.error?.length)
         throw new Error(normalized.error.join(', '));
 
-    const call = normalized?.data?.agent?.calls?.[0];
+    const call = normalized?.mcp?.agent?.calls?.[0];
     if (!call || typeof call.name !== 'string' || !isPlainObject(call.arguments))
         throw Object.assign(new Error('The MCP workflow did not return a valid Agent call.'), { code: -32602 });
 

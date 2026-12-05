@@ -53,11 +53,11 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
 
     tools.push(tool(
         'execute_server_api',
-        'Call a configured CoCreate API. The API method and endpoint permissions are checked for the authenticated CoCreate account or API key.',
-        { type: 'object', properties: { execute: string, method: string, endpoint: string, url: string, data: {}, searchParams: {}, headers: {}, timeout: { type: 'number' } }, required: ['execute'], additionalProperties: true },
+        'Call a configured CoCreate API endpoint, or make a direct provider request with method and the path encoded in execute. Both modes are authorized for the authenticated CoCreate account or API key.',
+        { type: 'object', properties: { execute: string, method: string, data: {}, searchParams: {}, headers: {}, timeout: { type: 'number' } }, required: ['execute'], additionalProperties: true },
         input => {
-            if (typeof input.execute !== 'string' || !input.execute.startsWith('api.') || !input.execute.slice(4).trim()) {
-                throw new Error("A configured API execute operation in the form 'api.<provider>' is required.");
+            if (typeof input.execute !== 'string' || !/^api\.[^.]+\..+$/.test(input.execute)) {
+                throw new Error("An API execute path in the form 'api.<provider>.<endpoint>' is required.");
             }
             return input;
         },
