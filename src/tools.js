@@ -1,4 +1,5 @@
 import { documentSelector, serverQuery } from '@cocreate/utils';
+import { createRouteTool } from './capabilities/tools/routes.js';
 const object = (properties, required = []) => ({
     type: 'object', properties, required, additionalProperties: false
 });
@@ -49,6 +50,7 @@ function tool(name, description, inputSchema, authorizeInput, handler) {
 
 /** Built-in CoCreate tools that mirror the shared Server AI service surface. */
 export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
+    const routeTool = createRouteTool({ server });
     const tools = [];
 
     tools.push(tool(
@@ -171,20 +173,11 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
                 if (!storage || typeof storage[action] !== 'function' || !['get', 'set', 'delete', 'size', 'clear'].includes(action)) throw new Error(`Unsupported storage action: ${action}`);
                 return action === 'size' || action === 'clear' ? storage[action]() : storage[action](args.key, args.value);
     });
-    serverTool('manage_server_routes', 'routes', 'List, add, or remove registered server routes.', { routePath: string, responseContent: {}, contentType: string }, ['list', 'add', 'remove'], async (_service, action, args) => {
-                if (action === 'list') return [...server.routes.keys()];
-                if (action === 'remove') {
-                    if (args.routePath === mcpPath) throw new Error('The MCP route cannot remove itself.');
-                    return { removed: server.routes.delete(args.routePath), routePath: args.routePath };
-                }
-                if (action === 'add') {
-                    if (!args.routePath || server.routes.has(args.routePath)) throw new Error('A new routePath is required and must not already be registered.');
-                    server.routes.set(args.routePath, async (_req, res) => {
-                        res.writeHead(200, { 'Content-Type': args.contentType || 'text/plain' });
-                        res.end(typeof args.responseContent === 'object' ? JSON.stringify(args.responseContent) : args.responseContent ?? 'OK');
-                    });
-                    return { added: true, routePath: args.routePath };
-                }
+    serverTool('manage_server_routes', 'routes', 'List, add, or remove database-backed file endpoints.', { routePath: string, responseContent: {}, contentType: string }, ['list', 'add', 'remove'], async (_service, action, args, context) => {
+                if (['add', 'remove'].includes(action) && args.routePath === mcpPath) throw new Error('The MCP endpoint cannot be changed by a tool call.');
+                const result = await routeTool.handler({ ...args, action }, context);
+                if (result?.success === false) throw new Error(result.error || result.message);
+                return result;
     });
     serverTool('manage_server_autoscaler', 'autoscaler', 'Inspect and control server autoscaling.', { value: {} }, ['getConfig', 'determineScaleOutTarget', 'scaleOut', 'determineScaleInTarget', 'scaleIn'], async (_service, action, args) => {
                 const scaler = server.autoscaler;

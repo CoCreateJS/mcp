@@ -1,48 +1,44 @@
 import { platformAccessError } from '../platform.js';
 
-/**
- * Factory creating platform custom route management tool for server.routes.
- *
- * @param {Object} options
- * @param {Object} options.server - Server context instance
- * @returns {Object} Route management copilot tool definition
- * @private
- * @environment server
- */
-export function createRouteTool({ server }) {
-  const routes = server.routes;
+const endpointFilter = pathname => ({ pathname, managedEndpoint: true });
 
+/** Manage simple HTTP endpoints as database-backed CoCreate files. */
+export function createRouteTool({ server }) {
+  const db = server.db;
   return {
     name: 'manage_server_routes',
-
     handler: async ({ action, routePath, responseContent, contentType = 'text/plain' }, context = {}) => {
       const denied = platformAccessError(server, context?.organizationId);
       if (denied) return denied;
-
+      if (!db?.execute) throw new Error('Database file storage is unavailable.');
       if (action === 'list') {
-        const activeRoutes = Array.from(routes.keys());
-        return { success: true, routes: activeRoutes, count: activeRoutes.length };
+        const result = await db.execute({ execute: 'db.object.read', array: 'files', filter: { query: { managedEndpoint: true } } });
+        const paths = (result?.object || []).map(file => file.pathname || file.path).filter(Boolean);
+        return { success: true, routes: paths, count: paths.length };
       }
-
-      if (action === 'add') {
-        if (!routePath) return { success: false, error: 'routePath is required when adding a route.' };
-
-        const customHandler = async (req, res) => {
-          res.writeHead(200, { 'Content-Type': contentType });
-          res.end(typeof responseContent === 'object' ? JSON.stringify(responseContent) : responseContent ?? 'OK');
-        };
-
-        routes.set(routePath, customHandler);
-        return { success: true, message: `Route "${routePath}" successfully registered.`, routePath };
+      if (!routePath || !routePath.startsWith('/') || routePath === '/') {
+        return { success: false, error: 'routePath must be a named pathname beginning with /.' };
       }
-
+      const pathname = routePath.replace(/\/$/, '') || '/';
+      const existing = await db.execute({ execute: 'db.object.read', array: 'files', filter: { query: endpointFilter(pathname), limit: 1 } });
+      const file = existing?.object?.[0];
       if (action === 'remove') {
-        if (!routePath) return { success: false, error: 'routePath is required when removing a route.' };
-        const removed = routes.delete(routePath);
-        return { success: removed, message: removed ? `Route "${routePath}" removed.` : `Route "${routePath}" not found.` };
+        if (!file?.uuid) return { success: false, message: `Route "${routePath}" not found.` };
+        const result = await db.execute({ execute: 'db.object.delete', array: 'files', object: [{ uuid: file.uuid }] });
+        return { success: result?.success !== false, message: `Route "${routePath}" removed.` };
       }
-
-      return { success: false, error: `Invalid action: ${action}` };
+      if (action !== 'add') return { success: false, error: `Invalid action: ${action}` };
+      const body = typeof responseContent === 'object' && responseContent !== null ? JSON.stringify(responseContent) : String(responseContent ?? 'OK');
+      const values = {
+        ...(file || {}),
+        host: ['*'], pathname, path: '/', directory: '/', name: pathname.slice(1),
+        src: body, 'content-type': contentType, managedEndpoint: true
+      };
+      const result = await db.execute({
+        execute: file?.uuid ? 'db.object.update' : 'db.object.create',
+        array: 'files', object: [values]
+      });
+      return { success: result?.success !== false, message: `Route "${pathname}" saved as a CoCreate file.`, routePath: pathname };
     }
   };
 }

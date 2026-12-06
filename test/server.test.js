@@ -14,7 +14,6 @@ function createServer({
     const calls = { authorized: [], crud: [], organizationLookups: [] };
     const oauthRecords = [];
     const server = {
-        routes: new Map(),
         host: serverHost,
         organizationId: serverHost === expectedHost ? 'server-organization' : undefined,
         db: {
@@ -101,7 +100,7 @@ async function post(server, message, {
             this.writableEnded = true;
         }
     };
-    await server.routes.get('/mcp')(req, res);
+    await server.mcp.handle(req, res);
     result.json = result.body ? JSON.parse(result.body) : undefined;
     return result;
 }
@@ -130,7 +129,7 @@ async function requestRoute(server, pathname, {
             this.writableEnded = true;
         }
     };
-    await server.routes.get(pathname)(req, res);
+    await server.mcp.handle(req, res);
     result.json = result.body && result.headers['Content-Type']?.includes('application/json')
         ? JSON.parse(result.body)
         : undefined;
@@ -152,7 +151,7 @@ test('registers a stateless MCP endpoint and negotiates supported protocol versi
     assert.equal(response.headers['MCP-Protocol-Version'], '2025-06-18');
     assert.equal(response.json.result.capabilities.tools.listChanged, false);
     mcp.close();
-    assert.equal(server.routes.has('/mcp'), false);
+    assert.equal(server.mcp, undefined);
 });
 
 test('allows protocol initialization and tool discovery without an API key', async () => {
@@ -454,8 +453,7 @@ test('rejects browser origins that are not explicitly allowed', async () => {
 test('serves MCP initialization and tool discovery over a real local HTTP connection', async () => {
     const { server } = createServer({ expectedHost: '127.0.0.1' });
     const mcp = MCP.init(server);
-    const httpServer = createHttpServer((req, res) =>
-        server.routes.get(new URL(req.url, 'http://localhost').pathname)(req, res));
+    const httpServer = createHttpServer((req, res) => server.mcp.handle(req, res));
     await new Promise(resolve => httpServer.listen(0, '127.0.0.1', resolve));
     const { port } = httpServer.address();
 

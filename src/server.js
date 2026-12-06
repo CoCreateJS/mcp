@@ -163,16 +163,13 @@ function authenticationRequired(id, metadata, description = 'A valid OAuth acces
 
 /** Attach the MCP protocol adapter to an initialized CoCreate server. */
 export function init(server, options = {}) {
-    if (!server?.routes || typeof server.routes.set !== 'function')
-        throw new TypeError('An initialized CoCreate server with a route registry is required.');
+    if (!server || server.mcp)
+        throw new TypeError('An initialized CoCreate server without an MCP handler is required.');
     if (typeof server.agent?.execute !== 'function' ||
         typeof server.agent?.tools?.read !== 'function')
         throw new TypeError('CoCreate Agent must be initialized before MCP.');
 
     const path = options.path || DEFAULT_PATH;
-    if (server.routes.has(path))
-        throw new Error(`CoCreate route is already registered: ${path}`);
-
     const allowedOrigins = new Set(options.allowedOrigins || []);
 
     async function toolsForContext(context) {
@@ -181,7 +178,7 @@ export function init(server, options = {}) {
         return response.data || [];
     }
 
-    const route = async (req, res) => {
+    const handle = async (req, res) => {
         const origin = req.headers.origin;
         if (origin && !allowedOrigins.has(origin))
             return sendJson(res, 403, { error: 'Origin is not allowed.' });
@@ -370,9 +367,9 @@ export function init(server, options = {}) {
         }
     };
 
-    server.routes.set(path, route);
-
-    return {
+    const mcp = {
+        path,
+        handle,
         tools: {
             list: async context => (await toolsForContext(context || {
                 organizationId: server.organizationId,
@@ -380,10 +377,11 @@ export function init(server, options = {}) {
             })).map(mcpTool).sort((a, b) => a.name.localeCompare(b.name))
         },
         close() {
-            if (server.routes.get(path) === route)
-                server.routes.delete(path);
+            if (server.mcp === mcp) delete server.mcp;
         }
     };
+    server.mcp = mcp;
+    return mcp;
 }
 
 export default { init };
