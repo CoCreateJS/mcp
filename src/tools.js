@@ -22,7 +22,9 @@ function trusted(context, payload) {
 }
 
 async function authorize(server, context, payload) {
-    return server.authorize.request(trusted(context, payload), context.userId);
+    const authorized = await server.authorize.request(trusted(context, payload));
+    if (authorized.authorize !== true) throw Object.assign(new Error('MCP operation is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
+    return authorized;
 }
 
 async function sendCrud(server, context, payload) {

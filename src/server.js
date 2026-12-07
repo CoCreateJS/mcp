@@ -102,7 +102,8 @@ async function normalizeAgentCall(server, message, context, options) {
             ...(context.userId && { userId: context.userId }),
             ...(context.apikey && { apikey: context.apikey }),
             mcp: [{ provider, request: message, callId }]
-        }, context.userId);
+        });
+        if (workflowRequest.authorize !== true) throw Object.assign(new Error('MCP workflow is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
         normalized = await server.workflow.execute(workflowRequest, { send: false });
     } else {
         // Keep compatibility with deployments before the mcp workflow is seeded.
@@ -234,12 +235,14 @@ export function init(server, options = {}) {
                 context = await authenticateApiKey(server, req);
 
             if (context?.apikey) {
-                await server.authorize.request({
+                const connectRequest = await server.authorize.request({
                     execute: 'mcp.connect',
                     organizationId: context.organizationId,
                     host: context.host,
+                    ...(context.userId && { userId: context.userId }),
                     apikey: context.apikey
                 });
+                if (connectRequest.authorize !== true) throw Object.assign(new Error('MCP connection is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
             } else if (!context && !bootstrap) {
                 const metadata = new URL(`/.well-known/oauth-protected-resource${path}`, `https://${req.headers.host}`).toString();
                 if (message.method === 'tools/call') {
