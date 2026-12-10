@@ -11,12 +11,12 @@ function getPath(value, pathname) {
 }
 
 function trusted(context, payload) {
-    const { organizationId: _organizationId, host: _host, apikey: _apikey, userId: _userId, ...operation } = payload;
+    const { organizationId: _organizationId, host: _host, apiKey: _apiKey, userId: _userId, ...operation } = payload;
     return {
         ...operation,
         organizationId: context.organizationId,
         host: context.host,
-        apikey: context.apikey,
+        apiKey: context.apiKey,
         ...(context.userId && { userId: context.userId })
     };
 }

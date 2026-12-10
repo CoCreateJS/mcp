@@ -55,13 +55,13 @@ function createServer({
         authorize: {
             async request(payload, userId) {
                 calls.authorized.push(payload);
-                if ((payload.apikey !== allowedKey && userId !== 'user-1') || deniedMethods.includes(payload.execute)) {
+                if ((payload.apiKey !== allowedKey && userId !== 'user-1') || deniedMethods.includes(payload.execute)) {
                     throw Object.assign(new Error('Operation is not authorized.'), {
                         code: 'AUTHORIZATION_DENIED'
                     });
                 }
                 const authorized = { ...payload };
-                delete authorized.apikey;
+                delete authorized.apiKey;
                 return authorized;
             }
         }
@@ -261,7 +261,7 @@ test('completes DCR, authorization-code PKCE, and an OAuth-authenticated tool ca
     assert.equal(toolCall.status, 200);
     assert.deepEqual(toolCall.json.result.structuredContent, { userId: 'user-1' }, JSON.stringify({ response: toolCall.json, oauthQueries: calls.crud.filter(query => query.array === 'mcp-oauth') }));
     assert.equal(calls.authorized.at(-1).userId, 'user-1');
-    assert.equal(calls.authorized.at(-1).apikey, undefined);
+    assert.equal(calls.authorized.at(-1).apiKey, undefined);
     mcp.close();
 });
 
@@ -321,14 +321,14 @@ test('passes the caller API key through authorization and overwrites tenant argu
         execute: 'mcp.connect',
         organizationId: 'tenant-organization',
         host: 'tenant.example.test',
-        apikey: 'user-api-key'
+        apiKey: 'user-api-key'
     });
     assert.deepEqual(calls.authorized.find(payload => payload.array === 'tasks'), {
         execute: 'db.object.read',
         array: 'tasks',
         organizationId: 'tenant-organization',
         host: 'tenant.example.test',
-        apikey: 'user-api-key'
+        apiKey: 'user-api-key'
     });
     assert.deepEqual(calls.crud.find(payload => payload.array === 'tasks'), {
         execute: 'db.object.read',

@@ -69,12 +69,12 @@ const fixedToolConfigs = {
 };
 
 function trusted(context, payload) {
-    const { organizationId: _org, host: _host, apikey: _key, userId: _user, authorize: _authorize, ...operation } = payload;
+    const { organizationId: _org, host: _host, apiKey: _key, userId: _user, authorize: _authorize, ...operation } = payload;
     return {
         ...operation,
         organizationId: context.organizationId,
         host: context.host,
-        apikey: context.apikey,
+        apiKey: context.apiKey,
         ...(context.userId && { userId: context.userId })
     };
 }
@@ -172,7 +172,7 @@ function createInstructionTools(server) {
             authorize: async (input, context) => {
                 const query = { conversation_id: input.conversation_id };
                 if (input.query) query.content = { $regex: input.query.slice(0, 200).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-                return { execute: 'db.object.read', array: 'ai-messages', filter: { query, key: { role: 1, content: 1 }, sort: [{ key: 'uuid', direction: -1 }], index: Math.max(Number(input.skip) || 0, 0), limit: Math.min(Math.max(Number(input.limit) || 12, 1), 20) }, organizationId: context.organizationId, host: context.host, apikey: context.apikey };
+                return { execute: 'db.object.read', array: 'ai-messages', filter: { query, key: { role: 1, content: 1 }, sort: [{ key: 'uuid', direction: -1 }], index: Math.max(Number(input.skip) || 0, 0), limit: Math.min(Math.max(Number(input.limit) || 12, 1), 20) }, organizationId: context.organizationId, host: context.host, apiKey: context.apiKey };
             },
             handler: async request => {
                 const response = await server.db.execute(request);
@@ -186,7 +186,7 @@ function createInstructionTools(server) {
             authorize: async (input, context) => ({
                 execute: 'db.object.read', array: 'ai-instructions',
                 filter: { query: { enabled: true, ...(input.search && { name: { $regex: input.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }) }, key: { name: 1, description: 1, default: 1 }, limit: Math.min(Math.max(input.limit || 100, 1), 100) },
-                organizationId: context.organizationId, host: context.host, apikey: context.apikey
+                organizationId: context.organizationId, host: context.host, apiKey: context.apiKey
             }),
             handler: async request => {
                 const response = await server.db.execute(request);
@@ -200,7 +200,7 @@ function createInstructionTools(server) {
             authorize: async (input, context) => ({
                 execute: 'db.object.read', array: 'ai-instructions',
                 filter: { query: { name: input.name, enabled: true }, limit: 1 },
-                organizationId: context.organizationId, host: context.host, apikey: context.apikey
+                organizationId: context.organizationId, host: context.host, apiKey: context.apiKey
             }),
             handler: async (request, context) => {
                 const response = await server.db.execute(request);
@@ -232,7 +232,7 @@ function createCredentialDescriptionTool(server, aiConfig) {
         name: 'describe_api_credentials',
         description: 'Describe which credential fields a configured AI provider API profile requires. Never returns credential values.',
         inputSchema: { type: 'object', properties: { api: { type: 'string' } }, required: ['api'], additionalProperties: false },
-        authorize: async (input, context) => ({ execute: 'db.object.read', array: 'apis', filter: { query: { name: input.api }, limit: 1 }, organizationId: context.organizationId, host: context.host, apikey: context.apikey }),
+        authorize: async (input, context) => ({ execute: 'db.object.read', array: 'apis', filter: { query: { name: input.api }, limit: 1 }, organizationId: context.organizationId, host: context.host, apiKey: context.apiKey }),
         handler: async (request) => {
             const profile = (await server.db.execute(request))?.object?.[0];
             if (!profile?.uuid) return { error: `No API configuration named "${request.filter.query.name}" was found.` };
@@ -263,7 +263,7 @@ function createRenderCrudTool(server) {
             ...(input.database !== undefined && { database: input.database }),
             filter: { query: documentSelector(input.object), key: { uuid: 1 }, limit: 1 },
             mcpView: { key: input.key, language: input.language, display: input.display },
-            organizationId: context.organizationId, host: context.host, apikey: context.apikey
+            organizationId: context.organizationId, host: context.host, apiKey: context.apiKey
         }),
         handler: async (request, context) => {
             const { mcpView, ...crudRequest } = request;

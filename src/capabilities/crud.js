@@ -32,7 +32,7 @@ export function createMcpCrudTool(server) {
             organizationId: context.organizationId,
             host: context.host,
             userId: context.userId,
-            apikey: context.apikey,
+            apiKey: context.apiKey,
             filter: { query, key: { uuid: 1, name: 1, singularName: 1, path: 1, array: 1, filter: 1 }, limit }
         });
         if (request.authorize !== true) throw Object.assign(new Error('MCP app lookup is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
@@ -179,8 +179,8 @@ export function createMcpCrudTool(server) {
         },
         authorize: async (input, context) => {
             const request = await normalizeRequest(input, context);
-            const { organizationId: _organizationId, host: _host, apikey: _apikey, userId: _userId, ...operation } = request;
-            return { ...operation, organizationId: context.organizationId, host: context.host, apikey: context.apikey };
+            const { organizationId: _organizationId, host: _host, apiKey: _apiKey, userId: _userId, ...operation } = request;
+            return { ...operation, organizationId: context.organizationId, host: context.host, apiKey: context.apiKey };
         },
         handler: async (request, context) => {
             const { requestedArray, ...operation } = request;
@@ -242,7 +242,7 @@ export function createAppTools(server) {
                         { array: { $regex: exact, $options: 'i' } }
                     ];
                 }
-                return { execute: 'db.object.read', array: 'apps', filter: { query: filter, limit: Math.min(Math.max(input.limit || 50, 1), 100) }, organizationId: context.organizationId, host: context.host, apikey: context.apikey };
+                return { execute: 'db.object.read', array: 'apps', filter: { query: filter, limit: Math.min(Math.max(input.limit || 50, 1), 100) }, organizationId: context.organizationId, host: context.host, apiKey: context.apiKey };
             },
             handler: async request => {
                 const response = await server.db.execute(request);

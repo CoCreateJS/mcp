@@ -64,14 +64,14 @@ async function authenticateApiKey(server, req) {
     if (!organization?.uuid || organization.error)
         throw Object.assign(new Error('Organization not found for this host.'), { status: 404 });
 
-    const apikey = req.headers['x-api-key'];
-    if (typeof apikey !== 'string' || !apikey.trim())
+    const apiKey = req.headers['x-api-key'];
+    if (typeof apiKey !== 'string' || !apiKey.trim())
         throw Object.assign(new Error('An OAuth access token or X-Api-Key is required.'), { status: 401 });
 
     return {
         organizationId: organization.uuid,
         host,
-        apikey,
+        apiKey,
         client: req.headers['mcp-client-name'] || 'mcp-client'
     };
 }
@@ -81,7 +81,7 @@ function trustedAgentRequest(context, modelId) {
         organizationId: context.organizationId,
         host: context.host,
         ...(context.userId && { userId: context.userId }),
-        ...(context.apikey && { apikey: context.apikey }),
+        ...(context.apiKey && { apiKey: context.apiKey }),
         ...((context.model_id || modelId) && {
             model_id: context.model_id || modelId
         })
@@ -100,7 +100,7 @@ async function normalizeAgentCall(server, message, context, options) {
             organizationId: context.organizationId,
             host: context.host,
             ...(context.userId && { userId: context.userId }),
-            ...(context.apikey && { apikey: context.apikey }),
+            ...(context.apiKey && { apiKey: context.apiKey }),
             mcp: [{ provider, request: message, callId }]
         });
         if (workflowRequest.authorize !== true) throw Object.assign(new Error('MCP workflow is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
@@ -234,13 +234,13 @@ export function init(server, options = {}) {
             if (!context && req.headers['x-api-key'])
                 context = await authenticateApiKey(server, req);
 
-            if (context?.apikey) {
+            if (context?.apiKey) {
                 const connectRequest = await server.authorize.request({
                     execute: 'mcp.connect',
                     organizationId: context.organizationId,
                     host: context.host,
                     ...(context.userId && { userId: context.userId }),
-                    apikey: context.apikey
+                    apiKey: context.apiKey
                 });
                 if (connectRequest.authorize !== true) throw Object.assign(new Error('MCP connection is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
             } else if (!context && !bootstrap) {
