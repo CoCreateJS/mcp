@@ -1,6 +1,6 @@
 {
   "name": "@cocreate/mcp",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Model Context Protocol adapter for CoCreateServer over stateless Streamable HTTP. Exposes CoCreate Agent tools and delegates authorized tool execution through the Agent runtime, with OAuth bearer-token and API-key connection support.",
   "keywords": [
     "cocreatejs",
