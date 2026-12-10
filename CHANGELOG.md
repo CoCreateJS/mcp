@@ -1,3 +1,11 @@
+## [2.0.1](https://github.com/CoCreateJS/mcp/compare/v2.0.0...v2.0.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* align server tool payloads ([29318d1](https://github.com/CoCreateJS/mcp/commit/29318d1734753893906b180bb5d0765aead60850))
+* update dependencies and release automation ([12123ff](https://github.com/CoCreateJS/mcp/commit/12123ffd8843d79ee0d85cbdfea9293b6fda2803))
+
 # [2.0.0](https://github.com/CoCreateJS/mcp/compare/v1.0.1...v2.0.0) (2026-12-04)
 
 
