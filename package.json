@@ -35,7 +35,7 @@
     "./server": "./src/server.js"
   },
   "dependencies": {
-    "@cocreate/utils": "^3.1.0"
+    "@cocreate/utils": "^3.1.1"
   },
   "scripts": {
     "test": "node --test"
