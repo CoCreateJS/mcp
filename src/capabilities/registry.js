@@ -82,26 +82,26 @@ function trusted(context, payload) {
 function scopedServer(server, context) {
     const db = Object.create(server.db);
     db.execute = async payload => {
-        const authorized = await server.authorize.request(trusted(context, payload));
-        if (authorized.authorize !== true) throw Object.assign(new Error('MCP database operation is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
-        return server.db.execute(authorized);
+        const request = trusted(context, payload);
+        if (!await server.authorize.request(request)) throw Object.assign(new Error('MCP database operation is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
+        return server.db.execute(request);
     };
 
     const scoped = Object.create(server);
     scoped.db = db;
     if (typeof server.send === 'function') {
         scoped.send = async payload => {
-            const authorized = await server.authorize.request(trusted(context, payload));
-            if (authorized.authorize !== true) throw Object.assign(new Error('MCP server operation is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
-            return server.send(authorized);
+            const request = trusted(context, payload);
+            if (!await server.authorize.request(request)) throw Object.assign(new Error('MCP server operation is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
+            return server.send(request);
         };
     }
     if (server.api?.send) {
         const api = Object.create(server.api);
         api.send = async payload => {
-            const authorized = await server.authorize.request(trusted(context, payload));
-            if (authorized.authorize !== true) throw Object.assign(new Error('MCP API operation is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
-            return server.api.send(authorized);
+            const request = trusted(context, payload);
+            if (!await server.authorize.request(request)) throw Object.assign(new Error('MCP API operation is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
+            return server.api.send(request);
         };
         scoped.api = api;
     }
@@ -210,11 +210,11 @@ function createInstructionTools(server) {
                 for (const source of instruction.sources ?? []) {
                     const pathname = source.pathname ?? source.path;
                     if (!pathname) { sources.push({ ...source, found: false }); continue; }
-                    const fileRequest = await server.authorize.request(trusted(context, {
+                    const fileRequest = trusted(context, {
                         execute: 'db.object.read', array: 'files',
                         filter: { query: { $or: [{ pathname }, { path: pathname }] }, key: { name: 1, pathname: 1, path: 1, src: 1, content: 1, 'content-type': 1, updated: 1 }, limit: 1 }
-                    }));
-                    if (fileRequest.authorize !== true) throw Object.assign(new Error('MCP file read is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
+                    });
+                    if (!await server.authorize.request(fileRequest)) throw Object.assign(new Error('MCP file read is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
                     const file = (await server.db.execute(fileRequest))?.object?.[0];
                     sources.push(file
                         ? { ...source, name: source.name ?? file.name, pathname: file.pathname ?? file.path ?? pathname, content: file.src ?? file.content ?? '', contentType: file['content-type'], updated: file.updated, found: true }
@@ -269,11 +269,11 @@ function createRenderCrudTool(server) {
             const { mcpView, ...crudRequest } = request;
             const record = (await server.db.execute(crudRequest))?.object?.[0];
             if (!record?.uuid) throw new Error('The requested record could not be found.');
-            const appRequest = await server.authorize.request(trusted(context, {
+            const appRequest = trusted(context, {
                 execute: 'db.object.read', array: 'apps',
                 filter: { query: { array: request.array }, key: { uuid: 1, path: 1, array: 1 }, limit: 20 }
-            }));
-            if (appRequest.authorize !== true) throw Object.assign(new Error('MCP app read is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
+            });
+            if (!await server.authorize.request(appRequest)) throw Object.assign(new Error('MCP app read is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
             const app = (await server.db.execute(appRequest))?.object?.find(item =>
                 (Array.isArray(item.array) ? item.array : [item.array]).includes(request.array));
             return { reference: {

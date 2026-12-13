@@ -60,9 +60,8 @@ function createServer({
                         code: 'AUTHORIZATION_DENIED'
                     });
                 }
-                const authorized = { ...payload };
-                delete authorized.apiKey;
-                return authorized;
+                delete payload.apiKey;
+                return true;
             }
         }
     };

@@ -27,15 +27,15 @@ export function createMcpCrudTool(server) {
     const activeAppsByArray = new Map();
 
     const readApps = async (context, query, limit = 10) => {
-        const request = await server.authorize.request({
+        const request = {
             execute: 'db.object.read', array: 'apps',
             organizationId: context.organizationId,
             host: context.host,
             userId: context.userId,
             apiKey: context.apiKey,
             filter: { query, key: { uuid: 1, name: 1, singularName: 1, path: 1, array: 1, filter: 1 }, limit }
-        });
-        if (request.authorize !== true) throw Object.assign(new Error('MCP app lookup is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
+        };
+        if (!await server.authorize.request(request)) throw Object.assign(new Error('MCP app lookup is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
         return (await server.db.execute(request))?.object ?? [];
     };
 
