@@ -137,7 +137,7 @@ export function createMcpCrudTool(server) {
             throw new Error('API keys cannot be written through CRUD.');
         }
         if (writes && request.array === 'endpoints') {
-            const required = ['api_id', 'name', 'method', 'endpoint', 'description', 'enabled'];
+            const required = ['uuid', 'apiId', 'name', 'method', 'endpoint', 'description', 'enabled'];
             const unsupported = ['requestTemplate', 'handler', 'code', 'source', 'route', 'implementation'];
             for (const record of records) {
                 const missing = required.filter(key => record?.[key] === undefined);
@@ -149,13 +149,12 @@ export function createMcpCrudTool(server) {
             }
         }
         if (writes && request.array === 'webhooks') {
-            const required = ['api_id', 'path', 'description', 'enabled', 'chunks', 'receive', 'rawBody'];
+            const required = ['uuid', 'path', 'description', 'enabled'];
             for (const record of records) {
                 if (!record || typeof record !== 'object' || required.some(key => record[key] === undefined) ||
-                    (!record.process && !record.action) || !Array.isArray(record.chunks) ||
-                    !record.receive || typeof record.receive !== 'object' ||
-                    !record.rawBody || typeof record.rawBody !== 'object') {
-                    throw new Error('Webhook records must use the configured CoCreate webhook AST structure.');
+                    (record.apiId !== undefined && typeof record.apiId !== 'string') ||
+                    (!record.process && !record.action)) {
+                    throw new Error('Webhook records must use uuid/apiId identifiers and an executable action or process AST.');
                 }
             }
         }

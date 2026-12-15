@@ -1,4 +1,4 @@
-import { documentSelector, serverQuery } from '@cocreate/utils';
+import { serverQuery } from '@cocreate/utils';
 import { createRouteTool } from './capabilities/tools/routes.js';
 const object = (properties, required = []) => ({
     type: 'object', properties, required, additionalProperties: false
@@ -130,7 +130,7 @@ export function createBuiltInTools(server, { mcpPath = '/mcp' } = {}) {
             execute: 'db.object.read', array: input.array,
             ...(input.storage !== undefined && { storage: input.storage }),
             ...(input.database !== undefined && { database: input.database }),
-            filter: { query: documentSelector(input.object), ...(input.key ? { key: { [input.key]: 1, uuid: 1 } } : {}), limit: 1 }
+            filter: { query: { uuid: input.object }, ...(input.key ? { key: { [input.key]: 1, uuid: 1 } } : {}), limit: 1 }
         }),
         async request => {
             const result = await server.db.execute(request);

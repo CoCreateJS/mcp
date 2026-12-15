@@ -17,32 +17,25 @@ function jsonRpcResult(id, result) {
     return { jsonrpc: '2.0', id, result };
 }
 
-function sendJson(res, status, body, headers = {}) {
-    if (res.writableEnded) return;
-    res.writeHead(status, {
+function sendJson(response, status, body, headers = {}) {
+    if (response.writableEnded) return;
+    response.writeHead(status, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
         ...headers
     });
-    res.end(body === undefined ? undefined : JSON.stringify(body));
+    response.end(body === undefined ? undefined : JSON.stringify(body));
 }
 
-async function readJson(req) {
-    const chunks = [];
-    let size = 0;
-
-    for await (const chunk of req) {
-        const buffer = Buffer.from(chunk);
-        size += buffer.length;
-
-        if (size > MAX_BODY_BYTES)
-            throw Object.assign(new Error('Request body exceeds 1 MiB.'), { status: 413 });
-
-        chunks.push(buffer);
-    }
+async function readJson(request) {
+    const rawBody = request.rawBody;
+    if (!Buffer.isBuffer(rawBody))
+        throw Object.assign(new Error('Request body is unavailable.'), { status: 400 });
+    if (rawBody.length > MAX_BODY_BYTES)
+        throw Object.assign(new Error('Request body exceeds 1 MiB.'), { status: 413 });
 
     try {
-        return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        return JSON.parse(rawBody.toString('utf8'));
     } catch {
         throw Object.assign(new Error('Request body must contain valid JSON.'), { status: 400 });
     }
@@ -52,27 +45,33 @@ function isPlainObject(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-async function authenticateApiKey(server, req) {
-    const host = new URL(`https://${req.headers.host || ''}`).hostname;
+async function authenticateApiKey(server, request, requestUrl) {
+    const host = requestUrl.hostname;
     const configuredHost = server.host
         ? new URL(`https://${server.host}`).hostname
         : null;
-    const organization = server.organizationId && configuredHost === host
-        ? { uuid: server.organizationId }
-        : await server.db.getOrganization({ host });
+    let organizationId = server.organizationId && configuredHost === host
+        ? server.organizationId
+        : undefined;
+    if (!organizationId) {
+        try { organizationId = await server.db.getOrganizationId({ host }); }
+        catch {
+            throw Object.assign(new Error('Organization not found for this host.'), { status: 404 });
+        }
+    }
 
-    if (!organization?.uuid || organization.error)
+    if (!organizationId)
         throw Object.assign(new Error('Organization not found for this host.'), { status: 404 });
 
-    const apiKey = req.headers['x-api-key'];
+    const apiKey = request.headers['x-api-key'];
     if (typeof apiKey !== 'string' || !apiKey.trim())
         throw Object.assign(new Error('An OAuth access token or X-Api-Key is required.'), { status: 401 });
 
     return {
-        organizationId: organization.uuid,
+        organizationId,
         host,
         apiKey,
-        client: req.headers['mcp-client-name'] || 'mcp-client'
+        client: request.headers['mcp-client-name'] || 'mcp-client'
     };
 }
 
@@ -179,10 +178,10 @@ export function init(server, options = {}) {
         return response.data || [];
     }
 
-    const handle = async (req, res) => {
-        const origin = req.headers.origin;
+    const handle = async (request, response, requestUrl) => {
+        const origin = request.headers.origin;
         if (origin && !allowedOrigins.has(origin))
-            return sendJson(res, 403, { error: 'Origin is not allowed.' });
+            return sendJson(response, 403, { error: 'Origin is not allowed.' });
 
         const corsHeaders = origin ? {
             'Access-Control-Allow-Origin': origin,
@@ -192,33 +191,33 @@ export function init(server, options = {}) {
             Vary: 'Origin'
         } : {};
 
-        if (req.method === 'OPTIONS') {
-            res.writeHead(204, { Allow: 'POST, GET, OPTIONS', ...corsHeaders });
-            return res.end();
+        if (request.method === 'OPTIONS') {
+            response.writeHead(204, { Allow: 'POST, GET, OPTIONS', ...corsHeaders });
+            return response.end();
         }
-        if (req.method === 'GET') {
-            res.writeHead(405, { Allow: 'POST, OPTIONS', ...corsHeaders });
-            return res.end();
+        if (request.method === 'GET') {
+            response.writeHead(405, { Allow: 'POST, OPTIONS', ...corsHeaders });
+            return response.end();
         }
-        if (req.method !== 'POST') {
-            res.writeHead(405, { Allow: 'POST, GET, OPTIONS', ...corsHeaders });
-            return res.end();
+        if (request.method !== 'POST') {
+            response.writeHead(405, { Allow: 'POST, GET, OPTIONS', ...corsHeaders });
+            return response.end();
         }
 
-        const acceptedTypes = (req.headers.accept || '').split(',').map(value => value.trim());
+        const acceptedTypes = (request.headers.accept || '').split(',').map(value => value.trim());
         if (!acceptedTypes.includes('application/json') ||
             !acceptedTypes.includes('text/event-stream'))
-            return sendJson(res, 406, { error: 'Accept must include application/json and text/event-stream.' }, corsHeaders);
+            return sendJson(response, 406, { error: 'Accept must include application/json and text/event-stream.' }, corsHeaders);
 
         let message;
         try {
-            message = await readJson(req);
+            message = await readJson(request);
         } catch (error) {
-            return sendJson(res, error.status || 400, { error: error.message });
+            return sendJson(response, error.status || 400, { error: error.message });
         }
 
         if (!isPlainObject(message) || message.jsonrpc !== '2.0' || typeof message.method !== 'string')
-            return sendJson(res, 400, jsonRpcError(message?.id ?? null, -32600, 'Invalid JSON-RPC request.'));
+            return sendJson(response, 400, jsonRpcError(message?.id ?? null, -32600, 'Invalid JSON-RPC request.'));
 
         const notification = !Object.hasOwn(message, 'id');
         let context;
@@ -226,13 +225,13 @@ export function init(server, options = {}) {
         try {
             const bootstrap = ['initialize', 'notifications/initialized', 'ping'].includes(message.method);
 
-            if (req.headers.authorization) {
-                const resource = new URL(path, `https://${req.headers.host}`).toString();
-                context = await server.oauth?.authenticate(req, { resource, scope: 'mcp' });
+            if (request.headers.authorization) {
+                const resource = new URL(path, requestUrl.origin).toString();
+                context = await server.oauth?.authenticate(request, { resource, scope: 'mcp', requestUrl });
             }
 
-            if (!context && req.headers['x-api-key'])
-                context = await authenticateApiKey(server, req);
+            if (!context && request.headers['x-api-key'])
+                context = await authenticateApiKey(server, request, requestUrl);
 
             if (context?.apiKey) {
                 const connectRequest = {
@@ -244,30 +243,30 @@ export function init(server, options = {}) {
                 };
                 if (!await server.authorize.request(connectRequest)) throw Object.assign(new Error('MCP connection is not authorized.'), { code: 'AUTHORIZATION_DENIED' });
             } else if (!context && !bootstrap) {
-                const metadata = new URL(`/.well-known/oauth-protected-resource${path}`, `https://${req.headers.host}`).toString();
+                const metadata = new URL(`/.well-known/oauth-protected-resource${path}`, requestUrl.origin).toString();
                 if (message.method === 'tools/call') {
-                    if (notification) return sendJson(res, 202);
-                    return sendJson(res, 200, authenticationRequired(message.id, metadata), {
-                        'MCP-Protocol-Version': req.headers['mcp-protocol-version'] || PROTOCOL_VERSION,
+                    if (notification) return sendJson(response, 202);
+                    return sendJson(response, 200, authenticationRequired(message.id, metadata), {
+                        'MCP-Protocol-Version': request.headers['mcp-protocol-version'] || PROTOCOL_VERSION,
                         ...corsHeaders
                     });
                 }
-                return sendJson(res, 401, notification ? undefined : jsonRpcError(message.id, -32001, 'A valid OAuth access token or API key is required.'), {
+                return sendJson(response, 401, notification ? undefined : jsonRpcError(message.id, -32001, 'A valid OAuth access token or API key is required.'), {
                     'WWW-Authenticate': `Bearer resource_metadata="${metadata}", scope="mcp"`,
                     ...corsHeaders
                 });
             }
         } catch (error) {
             const status = error.status || (error.code === 'AUTHORIZATION_DENIED' ? 403 : 401);
-            const metadata = new URL(`/.well-known/oauth-protected-resource${path}`, `https://${req.headers.host}`).toString();
+            const metadata = new URL(`/.well-known/oauth-protected-resource${path}`, requestUrl.origin).toString();
             if (status === 401 && message.method === 'tools/call') {
-                if (notification) return sendJson(res, 202);
-                return sendJson(res, 200, authenticationRequired(message.id, metadata), {
-                    'MCP-Protocol-Version': req.headers['mcp-protocol-version'] || PROTOCOL_VERSION,
+                if (notification) return sendJson(response, 202);
+                return sendJson(response, 200, authenticationRequired(message.id, metadata), {
+                    'MCP-Protocol-Version': request.headers['mcp-protocol-version'] || PROTOCOL_VERSION,
                     ...corsHeaders
                 });
             }
-            return sendJson(res, status,
+            return sendJson(response, status,
                 notification ? undefined : jsonRpcError(message.id, -32001,
                     status === 403 ? 'MCP connection is not authorized.' : error.message), {
                     ...(status === 401 && { 'WWW-Authenticate': `Bearer resource_metadata="${metadata}", scope="mcp"` }),
@@ -275,10 +274,10 @@ export function init(server, options = {}) {
                 });
         }
 
-        let responseVersion = SUPPORTED_VERSIONS.has(req.headers['mcp-protocol-version'])
-            ? req.headers['mcp-protocol-version']
+        let responseVersion = SUPPORTED_VERSIONS.has(request.headers['mcp-protocol-version'])
+            ? request.headers['mcp-protocol-version']
             : PROTOCOL_VERSION;
-        const respond = body => sendJson(res, 200, body, {
+        const respond = body => sendJson(response, 200, body, {
             'MCP-Protocol-Version': responseVersion,
             ...corsHeaders
         });
@@ -297,20 +296,20 @@ export function init(server, options = {}) {
                 }));
             }
             if (message.method === 'notifications/initialized')
-                return sendJson(res, 202);
+                return sendJson(response, 202);
             if (message.method === 'ping')
                 return respond(jsonRpcResult(message.id, {}));
 
             if (!context) {
-                const metadata = new URL(`/.well-known/oauth-protected-resource${path}`, `https://${req.headers.host}`).toString();
+                const metadata = new URL(`/.well-known/oauth-protected-resource${path}`, requestUrl.origin).toString();
                 if (message.method === 'tools/call') {
-                    if (notification) return sendJson(res, 202);
-                    return sendJson(res, 200, authenticationRequired(message.id, metadata), {
+                    if (notification) return sendJson(response, 202);
+                    return sendJson(response, 200, authenticationRequired(message.id, metadata), {
                         'MCP-Protocol-Version': responseVersion,
                         ...corsHeaders
                     });
                 }
-                return sendJson(res, 401, notification ? undefined : jsonRpcError(message.id, -32001, 'A valid OAuth access token or API key is required.'), {
+                return sendJson(response, 401, notification ? undefined : jsonRpcError(message.id, -32001, 'A valid OAuth access token or API key is required.'), {
                     'WWW-Authenticate': `Bearer resource_metadata="${metadata}", scope="mcp"`,
                     ...corsHeaders
                 });
@@ -361,12 +360,12 @@ export function init(server, options = {}) {
                 }
             }
 
-            if (notification) return sendJson(res, 202);
+            if (notification) return sendJson(response, 202);
             return respond(jsonRpcError(message.id, -32601, 'Method not found.'));
         } catch (error) {
-            if (!res.headersSent)
+            if (!response.headersSent)
                 return respond(jsonRpcError(message.id ?? null, -32603, error.message || 'MCP request failed.'));
-            res.end();
+            response.end();
         }
     };
 

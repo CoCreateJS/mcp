@@ -1,4 +1,3 @@
-import { documentSelector } from '@cocreate/utils';
 import { createApiTool } from './tools/api.js';
 import { createAutoscalerTool } from './tools/autoscaler.js';
 import { createCocTool } from './tools/coc.js';
@@ -261,7 +260,7 @@ function createRenderCrudTool(server) {
             execute: 'db.object.read', array: input.array,
             ...(input.storage !== undefined && { storage: input.storage }),
             ...(input.database !== undefined && { database: input.database }),
-            filter: { query: documentSelector(input.object), key: { uuid: 1 }, limit: 1 },
+            filter: { query: { uuid: input.object }, key: { uuid: 1 }, limit: 1 },
             mcpView: { key: input.key, language: input.language, display: input.display },
             organizationId: context.organizationId, host: context.host, apiKey: context.apiKey
         }),

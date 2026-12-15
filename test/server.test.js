@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { createServer as createHttpServer } from 'node:http';
-import { Readable } from 'node:stream';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import MCP from '../src/server.js';
+import Agent from '../../agent/src/server.js';
 
-function createServer({
+async function createServer({
     allowedKey = 'user-api-key',
     deniedMethods = [],
     expectedHost = 'tenant.example.test',
@@ -16,11 +16,15 @@ function createServer({
     const server = {
         host: serverHost,
         organizationId: serverHost === expectedHost ? 'server-organization' : undefined,
+        config: {
+            get: () => undefined,
+            query: async () => undefined
+        },
         db: {
-            async getOrganization({ host }) {
+            async getOrganizationId({ host }) {
                 calls.organizationLookups.push(host);
                 assert.equal(host, expectedHost);
-                return { uuid: 'tenant-organization' };
+                return 'tenant-organization';
             },
             async execute(payload) {
                 calls.crud.push(payload);
@@ -65,6 +69,7 @@ function createServer({
             }
         }
     };
+    server.agent = await Agent.init(server);
     return { server, calls, oauthRecords };
 }
 
@@ -75,9 +80,9 @@ async function post(server, message, {
     host = 'tenant.example.test',
     protocolVersion = '2025-11-25'
 } = {}) {
-    const req = Readable.from([JSON.stringify(message)]);
-    req.method = 'POST';
-    req.headers = {
+    const request = { rawBody: Buffer.from(JSON.stringify(message)) };
+    request.method = 'POST';
+    request.headers = {
         host,
         accept: 'application/json, text/event-stream',
         ...(authorization && { authorization }),
@@ -85,8 +90,9 @@ async function post(server, message, {
         ...(origin && { origin }),
         ...(protocolVersion && { 'mcp-protocol-version': protocolVersion })
     };
+    const requestUrl = new URL('/mcp', `https://${host}`);
     const result = { headers: {}, status: undefined, body: '' };
-    const res = {
+    const response = {
         writableEnded: false,
         headersSent: false,
         writeHead(status, headers) {
@@ -99,7 +105,7 @@ async function post(server, message, {
             this.writableEnded = true;
         }
     };
-    await server.mcp.handle(req, res);
+    await server.mcp.handle(request, response, requestUrl);
     result.json = result.body ? JSON.parse(result.body) : undefined;
     return result;
 }
@@ -110,12 +116,13 @@ async function requestRoute(server, pathname, {
     headers = {},
     body = ''
 } = {}) {
-    const req = Readable.from(body ? [Buffer.from(body)] : []);
-    req.method = method;
-    req.url = url;
-    req.headers = { host: 'tenant.example.test', ...headers };
+    const request = { rawBody: Buffer.from(body) };
+    request.method = method;
+    request.url = url;
+    request.headers = { host: 'tenant.example.test', ...headers };
+    const requestUrl = new URL(url, `https://${request.headers.host}`);
     const result = { headers: {}, status: undefined, body: '' };
-    const res = {
+    const response = {
         writableEnded: false,
         headersSent: false,
         writeHead(status, responseHeaders) {
@@ -128,7 +135,7 @@ async function requestRoute(server, pathname, {
             this.writableEnded = true;
         }
     };
-    await server.mcp.handle(req, res);
+    await server.mcp.handle(request, response, requestUrl);
     result.json = result.body && result.headers['Content-Type']?.includes('application/json')
         ? JSON.parse(result.body)
         : undefined;
@@ -136,7 +143,7 @@ async function requestRoute(server, pathname, {
 }
 
 test('registers a stateless MCP endpoint and negotiates supported protocol versions', async () => {
-    const { server } = createServer();
+    const { server } = await createServer();
     const mcp = MCP.init(server);
     const response = await post(server, {
         jsonrpc: '2.0',
@@ -154,7 +161,7 @@ test('registers a stateless MCP endpoint and negotiates supported protocol versi
 });
 
 test('allows protocol initialization and tool discovery without an API key', async () => {
-    const { server, calls } = createServer();
+    const { server, calls } = await createServer();
     const mcp = MCP.init(server);
     const initialized = await post(server, {
         jsonrpc: '2.0', id: 31, method: 'initialize',
@@ -172,7 +179,7 @@ test('allows protocol initialization and tool discovery without an API key', asy
 });
 
 test('completes DCR, authorization-code PKCE, and an OAuth-authenticated tool call', async () => {
-    const { server, calls, oauthRecords } = createServer();
+    const { server, calls, oauthRecords } = await createServer();
     const mcp = MCP.init(server, {
         aiConfig: {},
         tools: [{
@@ -265,7 +272,7 @@ test('completes DCR, authorization-code PKCE, and an OAuth-authenticated tool ca
 });
 
 test('lists the registered CRUD tool without creating server-side session state', async () => {
-    const { server } = createServer();
+    const { server } = await createServer();
     const mcp = MCP.init(server);
     const response = await post(server, {
         jsonrpc: '2.0', id: 2, method: 'tools/list'
@@ -281,7 +288,7 @@ test('lists the registered CRUD tool without creating server-side session state'
 });
 
 test('uses the configured server organization for the server host', async () => {
-    const { server, calls } = createServer({
+    const { server, calls } = await createServer({
         expectedHost: 'server.example.test',
         serverHost: 'server.example.test'
     });
@@ -297,7 +304,7 @@ test('uses the configured server organization for the server host', async () => 
 });
 
 test('passes the caller API key through authorization and overwrites tenant arguments', async () => {
-    const { server, calls } = createServer();
+    const { server, calls } = await createServer();
     const mcp = MCP.init(server);
     const response = await post(server, {
         jsonrpc: '2.0',
@@ -339,7 +346,7 @@ test('passes the caller API key through authorization and overwrites tenant argu
 });
 
 test('does not dispatch unauthorized CRUD calls', async () => {
-    const { server, calls } = createServer({ deniedMethods: ['db.object.read'] });
+    const { server, calls } = await createServer({ deniedMethods: ['db.object.read'] });
     const mcp = MCP.init(server);
     const response = await post(server, {
         jsonrpc: '2.0',
@@ -358,7 +365,7 @@ test('does not dispatch unauthorized CRUD calls', async () => {
 });
 
 test('denies API keys without MCP access before listing tools', async () => {
-    const { server, calls } = createServer({ deniedMethods: ['mcp.connect'] });
+    const { server, calls } = await createServer({ deniedMethods: ['mcp.connect'] });
     const mcp = MCP.init(server);
     const response = await post(server, {
         jsonrpc: '2.0', id: 7, method: 'tools/list'
@@ -371,7 +378,7 @@ test('denies API keys without MCP access before listing tools', async () => {
 });
 
 test('authorizes every registered tool operation before invoking its handler', async () => {
-    const { server, calls } = createServer();
+    const { server, calls } = await createServer();
     let handlerCalled = false;
     const mcp = MCP.init(server, {
         tools: [{
@@ -398,15 +405,15 @@ test('authorizes every registered tool operation before invoking its handler', a
     mcp.close();
 });
 
-test('requires every registered tool to define an authorization envelope', () => {
-    const { server } = createServer();
+test('requires every registered tool to define an authorization envelope', async () => {
+    const { server } = await createServer();
     assert.throws(() => MCP.init(server, {
         tools: [{ name: 'unsafe', handler: async () => 'called' }]
     }), /authorize function/);
 });
 
 test('returns an OAuth challenge instead of demanding an API key on tool calls', async () => {
-    const { server, calls } = createServer();
+    const { server, calls } = await createServer();
     const mcp = MCP.init(server);
     const response = await post(server, {
         jsonrpc: '2.0', id: 9, method: 'tools/call',
@@ -421,7 +428,7 @@ test('returns an OAuth challenge instead of demanding an API key on tool calls',
 });
 
 test('blocks secret reads before authorization or CRUD dispatch', async () => {
-    const { server, calls } = createServer();
+    const { server, calls } = await createServer();
     const mcp = MCP.init(server);
     const response = await post(server, {
         jsonrpc: '2.0',
@@ -438,7 +445,7 @@ test('blocks secret reads before authorization or CRUD dispatch', async () => {
 });
 
 test('rejects browser origins that are not explicitly allowed', async () => {
-    const { server, calls } = createServer();
+    const { server, calls } = await createServer();
     const mcp = MCP.init(server);
     const response = await post(server, {
         jsonrpc: '2.0', id: 6, method: 'tools/list'
@@ -450,9 +457,15 @@ test('rejects browser origins that are not explicitly allowed', async () => {
 });
 
 test('serves MCP initialization and tool discovery over a real local HTTP connection', async () => {
-    const { server } = createServer({ expectedHost: '127.0.0.1' });
+    const { server } = await createServer({ expectedHost: '127.0.0.1' });
     const mcp = MCP.init(server);
-    const httpServer = createHttpServer((req, res) => server.mcp.handle(req, res));
+    const httpServer = createHttpServer(async (request, response) => {
+        const chunks = [];
+        for await (const chunk of request) chunks.push(chunk);
+        request.rawBody = Buffer.concat(chunks);
+        const requestUrl = new URL(request.url, `http://${request.headers.host}`);
+        return server.mcp.handle(request, response, requestUrl);
+    });
     await new Promise(resolve => httpServer.listen(0, '127.0.0.1', resolve));
     const { port } = httpServer.address();
 

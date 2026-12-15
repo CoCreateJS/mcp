@@ -170,7 +170,7 @@ export function createCrudTool({ db, organizationId, host }) {
 
       const requiresCompleteRecord = isWrite;
       if (requiresCompleteRecord && request.array === 'endpoints') {
-        const required = ['api_id', 'name', 'method', 'endpoint', 'description', 'enabled'];
+        const required = ['uuid', 'apiId', 'name', 'method', 'endpoint', 'description', 'enabled'];
         const unsupported = [
           'requestTemplate',
           'handler',
@@ -185,7 +185,7 @@ export function createCrudTool({ db, organizationId, host }) {
           if (missing.length) {
             throw new Error(
               `Invalid CoCreate endpoint record. Missing ${missing.join(', ')}. ` +
-              'Use the executable apps/apis endpoint structure: api_id, name, lowercase method, endpoint (string or AST object), description, optional actions/data/searchParams/headers, and enabled.'
+              'Use uuid and apiId identifiers, a name, lowercase method, endpoint (string or AST object), description, and enabled. Put request construction, Fetch, response handling, and payload mutation in the endpoint AST.'
             );
           }
           if (invalid.length) {
@@ -201,31 +201,19 @@ export function createCrudTool({ db, organizationId, host }) {
       }
 
       if (requiresCompleteRecord && request.array === 'webhooks') {
-        const required = [
-          'api_id',
-          'path',
-          'description',
-          'enabled',
-          'chunks',
-          'receive',
-          'rawBody'
-        ];
+        const required = ['uuid', 'path', 'description', 'enabled'];
         for (const object of objects) {
           const missing = required.filter((key) => object?.[key] === undefined);
-          if (missing.length || (!object?.process && !object?.action)) {
+          const invalidApiId = object?.apiId !== undefined && typeof object.apiId !== 'string';
+          if (missing.length || invalidApiId || (!object?.process && !object?.action)) {
             const details = [
               ...(missing.length ? [`missing ${missing.join(', ')}`] : []),
+              ...(invalidApiId ? ['apiId must be a string'] : []),
               ...(!object?.process && !object?.action ? ['missing executable process or action'] : [])
             ];
             throw new Error(
               `Invalid CoCreate webhook record: ${details.join('; ')}. ` +
-              'Use the executable apps/apis webhook AST structure with chunks, receive, rawBody, provider verification when required, an action/process, and response handling.'
-            );
-          }
-          if (!Array.isArray(object.chunks) || typeof object.receive !== 'object' ||
-              typeof object.rawBody !== 'object') {
-            throw new Error(
-              'Invalid CoCreate webhook record. chunks must be an array, and receive/rawBody must be executable AST objects matching apps/apis/webhooks/config/data.js.'
+              'Use uuid and optional apiId identifiers. Read original bytes from $request.rawBody; put provider verification and response handling in the executable action or process AST.'
             );
           }
         }
